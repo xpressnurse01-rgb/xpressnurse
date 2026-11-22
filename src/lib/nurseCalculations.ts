@@ -633,54 +633,30 @@ export function findMatchingLeadForNurse(nurse: NurseProfile, leadsList: NurseLe
 /**
  * Accurately finds the booking corresponding to a patient referral lead.
  */
+function patientReferralMatchScore(lead: NurseLead, booking: Booking): number {
+  if (lead.referralType === 'nurse' || lead.referredNursePhone) return 0;
+  const digits = lead.id.replace(/\D/g, '') || lead.id.slice(-6);
+  if (booking.id === `BK-${digits}` || lead.id === `LEAD-BK-${booking.id.replace(/^BK-/, '')}`
+      || lead.id === `RP-${booking.id.replace(/^BK-/, '')}`) return 100;
+  if (booking.id === `BK-${digits.slice(-6)}`) return 95;
+  if (booking.id === `BK-${digits.slice(-4)}`) return 80;
+  const lp = normalizePhone10(lead.patientPhone), bp = normalizePhone10(booking.patientPhone);
+  if (lp && bp && lp !== bp) return 0;
+  if (lead.serviceId && booking.serviceId && lead.serviceId !== booking.serviceId) return 0;
+  const ln = (lead.patientName || '').toLowerCase().trim(), bn = (booking.patientName || '').toLowerCase().trim();
+  if (lp && bp && lp === bp) return ln && bn && ln === bn ? 60 : 50;
+  return ln && bn && ln === bn ? 20 : 0;
+}
+
+function uniqueBestMatch<T>(items: T[], score: (item: T) => number): T | undefined {
+  const ranked = items.map(item => ({ item, score: score(item) })).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+  return ranked[0] && ranked[0].score !== ranked[1]?.score ? ranked[0].item : undefined;
+}
+
 export function findMatchingBookingForPatientLead(lead: NurseLead, bookingsList: Booking[] = []): Booking | undefined {
-  if (!lead || !bookingsList.length) return undefined;
-  const lPhone10 = normalizePhone10(lead.patientPhone);
-  const lName = (lead.patientName || '').toLowerCase().trim();
-  const cleanLeadDigits = lead.id.replace(/\D/g, '') || lead.id.slice(-6);
-
-  return bookingsList.find((b) => {
-    if (!b) return false;
-    if (b.id === `BK-${cleanLeadDigits.slice(-6)}` || b.id === `BK-${cleanLeadDigits.slice(-4)}` || b.id === `BK-${cleanLeadDigits}`) return true;
-    const bPhone10 = normalizePhone10(b.patientPhone);
-    const bName = (b.patientName || '').toLowerCase().trim();
-    if (lPhone10 && bPhone10 && lPhone10 === bPhone10) return true;
-    if (lName && bName && lName === bName) return true;
-    if (b.referringNurseId && b.referringNurseId === lead.nurseId) {
-      if (lPhone10 && bPhone10 && lPhone10 === bPhone10) return true;
-      if (lName && bName && (lName.includes(bName) || bName.includes(lName))) return true;
-    }
-    return false;
-  });
+  return uniqueBestMatch(bookingsList, booking => patientReferralMatchScore(lead, booking));
 }
 
-/**
- * Accurately finds the patient referral lead corresponding to a booking.
- */
 export function findMatchingLeadForPatientBooking(booking: Booking, leadsList: NurseLead[] = []): NurseLead | undefined {
-  if (!booking || !leadsList.length) return undefined;
-  const bPhone10 = normalizePhone10(booking.patientPhone);
-  const bName = (booking.patientName || '').toLowerCase().trim();
-  const cleanDigits = booking.id.replace(/\D/g, '').slice(-6);
-
-  return leadsList.find((l) => {
-    if (!l) return false;
-    const isNurseRef = l.referralType === 'nurse' || Boolean(l.referredNursePhone);
-    if (isNurseRef) return false;
-
-    const lCleanDigits = l.id.replace(/\D/g, '').slice(-6);
-    if (cleanDigits && lCleanDigits && cleanDigits === lCleanDigits) return true;
-    if (l.id === `RP-${booking.id.replace(/^BK-/, '')}` || l.id === `LEAD-${booking.id}`) return true;
-
-    const lPhone10 = normalizePhone10(l.patientPhone);
-    const lName = (l.patientName || '').toLowerCase().trim();
-    if (bPhone10 && lPhone10 && bPhone10 === lPhone10) return true;
-    if (bName && lName && bName === lName) return true;
-    if (booking.referringNurseId && l.nurseId === booking.referringNurseId) {
-      if (bPhone10 && lPhone10 && bPhone10 === lPhone10) return true;
-      if (bName && lName && (bName.includes(lName) || lName.includes(bName))) return true;
-    }
-    return false;
-  });
+  return uniqueBestMatch(leadsList, lead => patientReferralMatchScore(lead, booking));
 }
-

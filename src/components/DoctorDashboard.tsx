@@ -1,6 +1,6 @@
-import { useMobileTableLabels } from '../hooks/useMobileTableLabels';
+import { getReferralVisitState, reconcilePatientReferral } from '../lib/referralLifecycle';
 import React, { useState, useMemo } from 'react';
-import { AppUser, NurseLead, ServiceItem, DoctorConsultation, ServiceId } from '../types';
+import { AppUser, Booking, NurseLead, ServiceItem, DoctorConsultation, ServiceId } from '../types';
 import { getPartnerCommission } from '../lib/partnerCalculations';
 import { 
   Users, 
@@ -29,6 +29,7 @@ export interface DoctorDashboardProps {
   user?: AppUser | null;
   appUsers?: AppUser[];
   leads?: NurseLead[];
+  bookings?: Booking[];
   onCreateLead?: (lead: NurseLead) => Promise<void> | void;
   consultations?: DoctorConsultation[];
   services?: ServiceItem[];
@@ -40,11 +41,12 @@ export interface DoctorDashboardProps {
 export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   user,
   appUsers = [],
-  leads = [],
+  leads: rawLeads = [],
+  bookings = [],
   onCreateLead,
   onLogout
 }) => {
-  const mobileTableRef = useMobileTableLabels();
+  const leads = useMemo(() => rawLeads.map(l => reconcilePatientReferral(l, bookings, appUsers)), [rawLeads, bookings, appUsers]);
   // Retrieve active logged-in partner profile (from prop or session storage fallback)
   const activePartner: AppUser | null = user || (() => {
     try {
@@ -116,7 +118,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         accepted++;
         billedSum += billed;
         const patientCommission = getPartnerCommission(p, currentPartner).amount;
-        earningsSum += patientCommission;
+        if (p.status === 'Converted') earningsSum += patientCommission;
       } else if (isRejected) {
         rejected++;
       } else {
@@ -200,7 +202,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   const partnerWorkplace = currentPartner?.currentlyWorkingAt || activePartner?.currentlyWorkingAt || '';
 
   return (
-    <div ref={mobileTableRef} className="mobile-record-region" style={{ minHeight: '100vh', background: '#F8FAFC', paddingBottom: '3rem' }}>
+    <div style={{ minHeight: '100vh', background: '#F8FAFC', paddingBottom: '3rem' }}>
       {/* Top Header Bar */}
       <header style={{
         background: '#FFFFFF',
@@ -536,7 +538,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: 650 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: 650 }}>
                 <thead>
                   <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     <th style={{ padding: '0.85rem 1.25rem', fontWeight: 750 }}>Patient Details</th>
@@ -594,7 +596,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                           {isAccepted ? (
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0', padding: '0.25rem 0.65rem', borderRadius: 999, fontSize: '0.78rem', fontWeight: 750 }}>
                               <CheckCircle2 size={13} style={{ color: '#10B981' }} />
-                              <span>Accepted</span>
+                              <span>{getReferralVisitState(patient, bookings).label}</span>
                             </div>
                           ) : isRejected ? (
                             <div>
@@ -631,6 +633,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                               </div>
                               <div style={{ fontSize: '0.72rem', color: '#64748B' }}>
                                 {billed > 0 ? `(${effectiveRate}% of ₹${billed.toLocaleString('en-IN')})` : `(${effectiveRate}% configured)`}
+                                {patient.status !== 'Converted' && <div>Estimated · earned after completion</div>}
                               </div>
                             </div>
                           ) : isRejected ? (

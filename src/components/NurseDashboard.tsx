@@ -1,4 +1,3 @@
-import { useMobileTableLabels } from '../hooks/useMobileTableLabels';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   NurseProfile,
@@ -128,7 +127,6 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   onUpdateBooking,
   onRefreshData
 }) => {
-  const mobileTableRef = useMobileTableLabels();
   const bookings = useMemo(() => deduplicateBookings(rawBookings), [rawBookings]);
   const leads = useMemo(() => deduplicateLeads(rawLeads), [rawLeads]);
   const serviceList = services;
@@ -505,7 +503,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   };
 
   return (
-    <div ref={mobileTableRef} className="nurse-dashboard mobile-record-region" style={{ background: '#F8FAFC', minHeight: '90vh', padding: '1rem 0 3rem' }}>
+    <div className="nurse-dashboard" style={{ background: '#F8FAFC', minHeight: '90vh', padding: '1rem 0 3rem' }}>
       <div className="container nurse-dashboard-container" style={{ maxWidth: 960 }}>
 
         {/* ================================================================= */}

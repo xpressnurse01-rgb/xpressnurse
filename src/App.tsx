@@ -1,3 +1,4 @@
+import { reconcilePatientReferral } from './lib/referralLifecycle';
 import { mapLeadRow, mapBookingRow } from './lib/supabase';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Header } from './components/Header';
@@ -1669,6 +1670,15 @@ export const App: React.FC = () => {
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) return undefined;
 
+    const closedBooking = findMatchingBookingForPatientLead(lead, bookings);
+    if (closedBooking?.status === 'Completed') {
+      const synced = reconcilePatientReferral(lead, [closedBooking], appUsers);
+      if (!await dbUpdateLeadById(lead.id, synced)) throw new Error('Could not synchronize the completed referral.');
+      setLeads(prev => prev.map(l => l.id === lead.id ? synced : l));
+      broadcastRealtimeUpdate('LEAD_UPDATE', synced);
+      return closedBooking.id;
+    }
+
     const isAlreadyApproved = lead.status === 'Approved' || lead.status === 'Converted';
     const pointsToCredit = pointsAwarded > 0 ? pointsAwarded : 50;
     const procedure = services.find((s) => s.id === lead.serviceId);
@@ -1793,14 +1803,9 @@ export const App: React.FC = () => {
       const cleanLeadDigits = lead.id.replace(/\D/g, '') || lead.id.slice(-6);
       const deterministicId = `BK-${cleanLeadDigits.slice(-6)}`;
 
-      const existingBooking = bookings.find((b) =>
-        b.id === deterministicId ||
-        b.id === `BK-${cleanLeadDigits.slice(-4)}` ||
-        (cleanLeadPhone10 && normalizePhone10(b.patientPhone) === cleanLeadPhone10) ||
-        (b.referringNurseId === lead.nurseId && b.patientName && lead.patientName && b.patientName.toLowerCase().trim() === lead.patientName.toLowerCase().trim())
-      );
+      const existingBooking = findMatchingBookingForPatientLead(lead, bookings);
 
-      const targetStatus = assignToNurseId ? 'Assigned' : (existingBooking && existingBooking.status === 'Completed' ? 'Completed' : 'Pending');
+      const targetStatus = existingBooking?.status === 'Completed' ? 'Completed' : assignToNurseId ? 'Assigned' : existingBooking?.status || 'Pending';
       const assignedName = assignToNurseId && assignedNurse ? `${assignedNurse.name} (${assignedNurse.serviceArea})` : (existingBooking?.assignedNurseName);
 
       if (existingBooking) {
@@ -2028,82 +2033,35 @@ export const App: React.FC = () => {
   };
 
   // Handler: Admin assigns or reassigns order
-  const handleAdminAssignOrder = (bookingId: string, nurseId: string, ruleExplanation: string, customPayout?: number) => {
-    const nurseObj = nurses.find((n) => n.id === nurseId);
-    setBookings((prev) =>
-      prev.map((b) => {
-        if (b.id === bookingId) {
-          const wasRejected = b.status === 'Rejected' || b.nurseAcceptanceStatus === 'Rejected';
-          const auditMsg = wasRejected
-            ? `Referred & reassigned to Nurse ${nurseObj?.name || nurseId} by Admin (${ruleExplanation})`
-            : undefined;
-          const updatedNotes = auditMsg ? (b.notes ? `${b.notes} • ${auditMsg}` : auditMsg) : b.notes;
-          const bookingFee = Number(b.finalFee || b.estimatedFee || 899);
-          const assignedPayout = customPayout !== undefined ? customPayout : (b.nursePayoutRupees || Math.round(bookingFee * 0.70));
-
-          const updated: Booking = {
-            ...b,
-            status: 'Assigned',
-            nurseAcceptanceStatus: 'Pending',
-            assignedNurseId: nurseId,
-            assignedNurseName: `${nurseObj?.name || 'Nurse'} (${ruleExplanation})`,
-            nursePayoutRupees: assignedPayout,
-            rejectedBy: undefined,
-            rejectionReason: undefined,
-            rejectedNurseId: undefined,
-            rejectedNurseName: undefined,
-            rejectedAt: undefined,
-            notes: updatedNotes
-          };
-          broadcastRealtimeUpdate('BOOKING_UPDATE', updated);
-          dbSaveBooking(updated);
-
-          // Link assignedNurseId to matching patient referral lead and mark lead as Approved!
-          const matchingLead = findMatchingLeadForPatientBooking(updated, leads);
-          if (matchingLead) {
-            const updatedLead: NurseLead = {
-              ...matchingLead,
-              assignedNurseId: nurseId,
-              status: matchingLead.status === 'Converted' ? 'Converted' : 'Approved',
-              approvedAt: matchingLead.approvedAt || new Date().toISOString(),
-              approvedBy: 'Admin'
-            };
-            setLeads((prevLeads) => prevLeads.map(l => l.id === matchingLead.id ? updatedLead : l));
-            broadcastRealtimeUpdate('LEAD_UPDATE', updatedLead);
-            dbUpdateLeadById(matchingLead.id, updatedLead);
-          }
-
-          return updated;
-        }
-        return b;
-      })
-    );
+  const handleAdminAssignOrder = async (bookingId: string, nurseId: string, ruleExplanation: string, customPayout?: number) => {
+    const booking = bookings.find(b => b.id === bookingId);
+    const nurse = nurses.find(n => n.id === nurseId);
+    if (!booking || !nurse?.certificateVerified) throw new Error('Choose a verified nurse for this booking.');
+    if (booking.status === 'Completed' || booking.status === 'Cancelled') throw new Error('Closed visits cannot be assigned again.');
+    const fee = Number(booking.finalFee ?? booking.estimatedFee) || 0;
+    await handleUpdateBooking(bookingId, {
+      status: 'Assigned', nurseAcceptanceStatus: 'Pending', assignedNurseId: nurseId,
+      assignedNurseName: nurse.name,
+      nursePayoutRupees: customPayout ?? booking.nursePayoutRupees ?? Math.round(fee * 0.70),
+      notes: `${booking.notes || ''} [Assigned by Admin: ${ruleExplanation}]`.trim(),
+      rejectionReason: '', rejectedBy: '', rejectedNurseId: '', rejectedNurseName: ''
+    });
+    const lead = findMatchingLeadForPatientBooking(booking, leads);
+    if (lead && !lead.partnerId) {
+      const assigned = { ...lead, assignedNurseId: nurseId, status: 'Approved' as const };
+      if (!await dbUpdateLeadById(lead.id, assigned)) throw new Error('Booking assigned, but referral update failed. Refresh and retry.');
+      setLeads(prev => prev.map(l => l.id === lead.id ? assigned : l));
+      broadcastRealtimeUpdate('LEAD_UPDATE', assigned);
+    }
   };
 
-  // Handler: Admin Auto-Routes all pending via Rule 2
-  const handleAutoRouteAll = () => {
-    setBookings((prev) => {
-      const updatedList = prev.map((b) => {
-        if (b.status === 'Pending') {
-          const areaNurse = nurses.find((n) => n.serviceArea === b.area && n.certificateVerified) || nurses.find((n) => n.certificateVerified);
-          if (!areaNurse) {
-            return b; // Do not assign if no verified nurse is available
-          }
-          const updated: Booking = {
-            ...b,
-            status: 'Assigned',
-            assignedNurseId: areaNurse.id,
-            assignedNurseName: `${areaNurse.name} (Auto Area Match - Rule 2)`
-          };
-          broadcastRealtimeUpdate('BOOKING_UPDATE', updated);
-          dbSaveBooking(updated);
-          return updated;
-        }
-        return b;
-      });
-      broadcastRealtimeUpdate('RESYNC_ALL', {});
-      return updatedList;
-    });
+  const handleAutoRouteAll = async () => {
+    try {
+      for (const booking of bookings.filter(b => b.status === 'Pending' && !b.assignedNurseId)) {
+        const nurse = nurses.find(n => n.serviceArea === booking.area && n.certificateVerified) || nurses.find(n => n.certificateVerified);
+        if (nurse) await handleAdminAssignOrder(booking.id, nurse.id, 'Automatic area assignment');
+      }
+    } catch (error) { alert(error instanceof Error ? error.message : 'Could not finish automatic assignment.'); }
   };
 
   // Handler: Doctor issues prescription — persist to Supabase & Cloudflare R2
@@ -2275,7 +2233,11 @@ export const App: React.FC = () => {
     broadcastRealtimeUpdate('BOOKING_CREATE', b);
     await dbInsertBooking(b);
   };
+  const bookingMutationIdsRef = useRef(new Set<string>());
   const handleUpdateBooking = async (id: string, updates: Partial<Booking>) => {
+    if (bookingMutationIdsRef.current.has(id)) throw new Error('This visit is already being updated. Please wait.');
+    bookingMutationIdsRef.current.add(id);
+    try {
     // If booking is rejected or cancelled, reverse any awarded referral rewards and reject matching lead
     if (updates.status === 'Cancelled' || updates.status === 'Rejected') {
       const targetBooking = bookings.find((b) => b.id === id);
@@ -2345,11 +2307,22 @@ export const App: React.FC = () => {
 
     const targetBooking = bookings.find((b) => b.id === id);
     if (!targetBooking) return;
+    if (targetBooking.status === 'Completed' && updates.status === 'Assigned') throw new Error('Completed visits cannot be assigned again.');
+
+    const updatedBooking = { ...targetBooking, ...updates };
+    if (!await dbUpdateBooking(id, updates)) throw new Error('Could not save booking changes. Please try again.');
+    setBookings((prev) => {
+      const next = prev.map((b) => (b.id === id ? { ...b, ...updates } : b));
+      try { sessionStorage.setItem('xn_session_bookings', JSON.stringify(next)); } catch { }
+      return next;
+    });
+    broadcastRealtimeUpdate('BOOKING_UPDATE', { id, ...updates });
+
 
     if (updates.status === 'Completed' && targetBooking.status !== 'Completed') {
-      const assignedNurseId = targetBooking.assignedNurseId || updates.assignedNurseId;
+      const assignedNurseId = updatedBooking.assignedNurseId;
       const procedure = services.find((s) => s.id === targetBooking.serviceId);
-      const fee = Number(targetBooking.finalFee !== undefined ? targetBooking.finalFee : (targetBooking.estimatedFee || procedure?.priceNumber || 0));
+      const fee = Number(updatedBooking.finalFee ?? updatedBooking.estimatedFee ?? procedure?.priceNumber ?? 0);
 
       // 1. Credit 70% service charge to the assigned nurse who performed and completed the visit
       if (assignedNurseId) {
@@ -2417,13 +2390,23 @@ export const App: React.FC = () => {
       }
     }
 
-    setBookings((prev) => {
-      const next = prev.map((b) => (b.id === id ? { ...b, ...updates } : b));
-      try { sessionStorage.setItem('xn_session_bookings', JSON.stringify(next)); } catch { }
-      return next;
-    });
-    broadcastRealtimeUpdate('BOOKING_UPDATE', { id, ...updates });
-    await dbUpdateBooking(id, updates);
+    const linkedReferral = findMatchingLeadForPatientBooking(updatedBooking, leads);
+    if (linkedReferral) {
+      const partner = appUsers.find(u => u.id === linkedReferral.partnerId || u.id === linkedReferral.nurseId);
+      if (linkedReferral.partnerId || partner?.role === 'doctor') {
+        const synced = reconcilePatientReferral(linkedReferral, [updatedBooking], appUsers);
+        if (!await dbUpdateLeadById(synced.id, {
+          status: synced.status, assignedNurseId: synced.assignedNurseId || '',
+          billedAmount: synced.billedAmount, pointsAwarded: 0,
+          referralCommissionRupees: synced.referralCommissionRupees,
+          rejectionReason: synced.rejectionReason || ''
+        })) throw new Error('Booking saved, but referral synchronization failed. Refresh and retry the referral update.');
+        setLeads(prev => prev.map(l => l.id === synced.id ? synced : l));
+        broadcastRealtimeUpdate('LEAD_UPDATE', synced);
+      }
+    }
+
+    } finally { bookingMutationIdsRef.current.delete(id); }
   };
   const handleDeleteBooking = async (id: string) => {
     const bookingToDelete = bookings.find((b) => b.id === id);
@@ -3225,6 +3208,7 @@ export const App: React.FC = () => {
           {currentPath === '/doctor' && (
             <AuthGuard user={authUser} requiredRole="doctor" onNavigate={navigate}>
               <DoctorDashboard
+                bookings={bookings}
                 user={authUser}
                 appUsers={appUsers}
                 leads={leads}

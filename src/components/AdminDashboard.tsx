@@ -1,4 +1,4 @@
-import { useMobileTableLabels } from '../hooks/useMobileTableLabels';
+import { getReferralVisitState, reconcilePatientReferral } from '../lib/referralLifecycle';
 import { getPartnerCommission } from '../lib/partnerCalculations';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -112,7 +112,7 @@ interface AdminDashboardProps {
   consultations?: DoctorConsultation[];
   coupons?: Coupon[];
   appUsers?: AppUser[];
-  onAssignOrder: (bookingId: string, nurseId: string, ruleExplanation: string) => void;
+  onAssignOrder: (bookingId: string, nurseId: string, ruleExplanation: string) => void | Promise<void>;
   onAutoRouteAll: () => void;
   // Coupons CRUD
   onCreateCoupon?: (coupon: Omit<Coupon, 'id' | 'createdAt' | 'timesUsed'>) => Promise<void>;
@@ -246,9 +246,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onDeleteMultipleAppUsers,
   onRefreshData
 }) => {
-  const mobileTableRef = useMobileTableLabels();
   const bookings = useMemo(() => deduplicateBookings(rawBookings), [rawBookings]);
-  const leads = useMemo(() => deduplicateLeads(rawLeads), [rawLeads]);
+  const leads = useMemo(() => deduplicateLeads(rawLeads).map(l => reconcilePatientReferral(l, bookings, appUsers)), [rawLeads, bookings, appUsers]);
 
   const [activeTab, setActiveTab] = useState<'routing' | 'bookings' | 'nurses' | 'services' | 'leads' | 'consultations' | 'coupons' | 'credentials' | 'storage'>('routing');
 
@@ -1349,7 +1348,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const totalPartnerCommissions = useMemo(() => {
     return partnerLeads
-      .filter((l) => l.status === 'Approved' || l.status === 'Converted')
+      .filter((l) => l.status === 'Converted')
       .reduce((sum, l) => {
         const billed = Number(l.billedAmount) || 0;
         const partnerUser = doctorsList.find(d => d.id === l.partnerId || (d.phone && l.nursePhone && d.phone.replace(/\D/g, '') === l.nursePhone.replace(/\D/g, '')));
@@ -1401,7 +1400,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   });
   const [couponFormError, setCouponFormError] = useState('');
 
-  const pendingBookings = bookings.filter((b) => b.status === 'Pending');
+  const pendingBookings = bookings.filter((b) => b.status === 'Pending' && !b.assignedNurseId);
 
   // Open Create Modal
   const handleOpenCreateModal = () => {
@@ -2973,7 +2972,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const assignOrder = async (bookingId: string, nurseId: string, reason: string) => {
+    try { await onAssignOrder(bookingId, nurseId, reason); return true; }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Assignment failed.', 'error'); return false; }
+  };
+
   const handleQuickAssignLead = async (lead: NurseLead) => {
+    if (!getReferralVisitState(lead, bookings).canAssign) {
+      showToast('This visit is already assigned or closed. Review its booking for details.');
+      return;
+    }
     setIsProcessingApproval(true);
     try {
       let bId: string | undefined = undefined;
@@ -3284,7 +3292,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   return (
-    <div ref={mobileTableRef} className="panel-container container mobile-record-region">
+    <div className="panel-container container">
       {/* Admin Panel Header */}
       <div className="panel-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
@@ -3776,7 +3784,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <button
                                       key={matchingNurse.id}
                                       onClick={() =>
-                                        onAssignOrder(
+                                        assignOrder(
                                           b.id,
                                           matchingNurse.id,
                                           `Rule 2 Matched: Verified ${b.area} Area Nurse (${matchingNurse.name})`
@@ -3834,7 +3842,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       alert('Cannot assign booking: Nurse certificate is not verified. Unverified nurses can only refer fellow nurses.');
                                       return;
                                     }
-                                    onAssignOrder(
+                                    assignOrder(
                                       b.id,
                                       e.target.value,
                                       `Manual Dispatch by Admin to ${selectedNurse?.name || e.target.value}`
@@ -6093,7 +6101,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         : (Number(l.partnerCommissionPercent) || 0);
                       const partnerDisplayName = partnerUser?.name || l.nurseName || 'Referral Partner';
                       const matchingNurse = isNurseRef ? findMatchingNurseForLead(l, nurses) : undefined;
-                      const matchingBooking = !isNurseRef ? findMatchingBookingForPatientLead(l, bookings) : undefined;
+                      const visitState = getReferralVisitState(l, bookings);
+                      const matchingBooking = visitState.booking;
 
                       const referringNurse = nurses.find((n) => {
                         if (n.id === l.nurseId) return true;
@@ -6348,7 +6357,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 isRejected ? 'danger' :
                                   l.status === 'Submitted' ? 'info' : 'neutral'
                               }`}>
-                              {isPending ? '⏳ Waiting Approval' :
+                              {!isNurseRef ? visitState.label : isPending ? '⏳ Waiting Approval' :
                                 l.status === 'Converted' ? '✓ Completed' :
                                   (isApproved && (l.referralType !== 'nurse' && !l.referredNursePhone)) ? '✓ Approved (Booking Queued)' :
                                     isApproved ? '✓ Approved' :
@@ -6453,7 +6462,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 </button>
                               )}
 
-                              {l.referralType !== 'nurse' && !l.referredNursePhone && !isRejected && (
+                              {visitState.canAssign && (
                                 <button
                                   type="button"
                                   onClick={() => handleQuickAssignLead(l)}
@@ -7364,7 +7373,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                               <td>
                                 <span className={`status-pill ${isAccepted ? 'success' : isPending ? 'warning' : 'danger'}`}>
-                                  {isAccepted ? '✓ Accepted' : isPending ? '⏳ Pending Review' : '✕ Rejected'}
+                                  {getReferralVisitState(l, bookings).label}
                                 </span>
                                 {isRejected && (l.rejectionReason || l.adminNotes) && (
                                   <div style={{
@@ -9446,14 +9455,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   disabled={!selectedReferralNurseId}
-                  onClick={() => {
+                  onClick={async () => {
                     if (!selectedReferralNurseId) return;
                     const newNurse = nurses.find((n) => n.id === selectedReferralNurseId);
-                    onAssignOrder(
+                    if (!await assignOrder(
                       adminReassignBooking.id,
                       selectedReferralNurseId,
                       referralRuleNote || `Referred by Admin to ${newNurse?.name}`
-                    );
+                    )) return;
                     showToast(`Order #${adminReassignBooking.id} successfully referred and reassigned to Nurse ${newNurse?.name}!`);
                     setAdminReassignBooking(null);
                   }}
@@ -9741,16 +9750,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                           type="button"
                           disabled={!n.certificateVerified}
-                          onClick={() => {
+                          onClick={async () => {
                             if (!n.certificateVerified) {
                               alert('Cannot assign booking: Nurse certificate is not verified.');
                               return;
                             }
-                            onAssignOrder(
+                            if (!await assignOrder(
                               searchAssignBooking.id,
                               n.id,
                               `Smart Search Dispatched: Assigned to ${n.name} (${n.serviceArea})${isAreaMatch ? ' [Rule 2 Locality Match]' : ''}`
-                            );
+                            )) return;
                             showToast(`Order #${searchAssignBooking.id} assigned to Nurse ${n.name}!`);
                             setSearchAssignBooking(null);
                           }}
