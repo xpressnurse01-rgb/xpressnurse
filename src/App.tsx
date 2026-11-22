@@ -1,3 +1,4 @@
+import { mapLeadRow, mapBookingRow } from './lib/supabase';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
@@ -40,7 +41,6 @@ import {
   dbUpdateCoupon,
   dbDeleteCoupon,
   dbDeleteMultipleCoupons,
-  BASELINE_COUPONS,
   dbFetchAppUsers,
   dbInsertBooking,
   dbUpdateBooking,
@@ -309,7 +309,7 @@ export const App: React.FC = () => {
         }
       }
     } catch { }
-    return BASELINE_COUPONS;
+    return [];
   });
 
   // SECURITY: System users contain internal staff data - never store in permanent localStorage
@@ -372,104 +372,6 @@ export const App: React.FC = () => {
       sessionStorage.setItem('xn_session_app_users', JSON.stringify(appUsers));
     } catch { }
   }, [appUsers]);
-
-  // Treat approved referred patients as bookings: ensure ONLY APPROVED patient leads appear in bookings or assign nurse
-  useEffect(() => {
-    let hasChanges = false;
-    let syncedBookings = deduplicateBookings([...bookings]);
-
-    // Only patient leads that have been Approved or Converted by Admin are allowed in bookings
-    const approvedPatientLeads = leads.filter(
-      (l) => (l.status === 'Approved' || l.status === 'Converted') &&
-             l.referralType !== 'nurse' &&
-             !l.referredNursePhone &&
-             Boolean(l.patientName)
-    );
-
-    // Identify leads that are still not approved (Pending Approval, Rejected, etc.)
-    const unapprovedLeadPhones = new Set(
-      leads.filter((l) => l.status !== 'Approved' && l.status !== 'Converted')
-           .map((l) => normalizePhone10(l.patientPhone))
-           .filter(Boolean)
-    );
-    const unapprovedLeadCleanIds = new Set(
-      leads.filter((l) => l.status !== 'Approved' && l.status !== 'Converted')
-           .map((l) => (l.id.replace(/\D/g, '') || l.id).slice(-6))
-    );
-
-    // Filter out any bookings created for unapproved leads (must NOT show in bookings or assign nurse)
-    const validBookings = syncedBookings.filter((b) => {
-      const bPhone10 = normalizePhone10(b.patientPhone);
-      const bCleanId = b.id.replace(/\D/g, '').slice(-6);
-      if (b.notes?.includes('Patient Referral') && b.status === 'Pending') {
-        if (unapprovedLeadPhones.has(bPhone10) || unapprovedLeadCleanIds.has(bCleanId)) {
-          const hasApprovedMatch = approvedPatientLeads.some((al) =>
-            normalizePhone10(al.patientPhone) === bPhone10 ||
-            (al.id.replace(/\D/g, '') || al.id).slice(-6) === bCleanId
-          );
-          if (!hasApprovedMatch) {
-            hasChanges = true;
-            return false;
-          }
-        }
-      }
-      return true;
-    });
-
-    approvedPatientLeads.forEach((l) => {
-      const lPhone10 = normalizePhone10(l.patientPhone);
-      const lName = (l.patientName || '').toLowerCase().trim();
-      const leadCleanDigits = l.id.replace(/\D/g, '') || l.id.slice(-6);
-      const deterministicId = `BK-${leadCleanDigits.slice(-6)}`;
-
-      const exists = validBookings.some((b) =>
-        b.id === deterministicId ||
-        b.id === `BK-${leadCleanDigits.slice(-4)}` ||
-        (lPhone10 && normalizePhone10(b.patientPhone) === lPhone10) ||
-        (b.referringNurseId === l.nurseId && b.patientName && b.patientName.toLowerCase().trim() === lName)
-      );
-
-      if (!exists) {
-        hasChanges = true;
-        const refNurse = nurses.find((n) => n.id === l.nurseId);
-        const procedure = services.find((s) => s.id === l.serviceId);
-        const fee = Number(l.leadValueRupees) || (procedure?.priceNumber || 800);
-        const comm = Number(l.referralCommissionRupees) || Math.round(fee * 0.10);
-        const assignedNurse = l.assignedNurseId ? nurses.find((n) => n.id === l.assignedNurseId) : null;
-        const bStatus = (l.status === 'Converted' && (l.adminNotes?.includes('completed') || (l as any).completedAt)) ? 'Completed' : (l.assignedNurseId ? 'Assigned' : 'Pending');
-
-        const synthBooking: Booking = {
-          id: deterministicId,
-          patientName: l.patientName!,
-          patientPhone: l.patientPhone || '',
-          area: l.area || 'Hyderabad Central',
-          fullAddress: l.fullAddress || '',
-          serviceId: l.serviceId || 'saline-infusion',
-          serviceTitle: procedure?.title || l.serviceId || 'Clinical Service',
-          estimatedFee: fee,
-          status: bStatus,
-          assignedNurseId: l.assignedNurseId || undefined,
-          assignedNurseName: assignedNurse ? `${assignedNurse.name} (${assignedNurse.serviceArea})` : undefined,
-          nurseAcceptanceStatus: l.assignedNurseId ? 'Accepted' : undefined,
-          createdAt: l.submittedAt || new Date().toISOString(),
-          hasPrescription: false,
-          referringNurseId: l.nurseId,
-          referringNurseName: refNurse?.name || 'Referred Nurse',
-          referralBonusRupees: comm,
-          notes: `${l.notes ? 'Description: ' + l.notes + ' | ' : ''}Patient Referral by ${refNurse?.name || 'Nurse'}. [50 points + ₹${comm} (10%) credited upon visit completion]`
-        };
-
-        validBookings.unshift(synthBooking);
-        dbSaveBooking(synthBooking);
-      }
-    });
-
-    const finalDeduplicated = deduplicateBookings(validBookings);
-    if (hasChanges || finalDeduplicated.length !== bookings.length) {
-      setBookings(finalDeduplicated);
-      try { sessionStorage.setItem('xn_session_bookings', JSON.stringify(finalDeduplicated)); } catch { }
-    }
-  }, [leads, services, nurses]);
 
   // Master Scroll-Driven Slide-Down & Reveal Animation Engine
   useEffect(() => {
@@ -715,26 +617,25 @@ export const App: React.FC = () => {
       const savedNurseId = localStorage.getItem('xn_active_nurse_id');
       if (savedNurseId) return savedNurseId;
     } catch { }
-    return 'nurse-101';
+    return '';
   });
 
   const fallbackNurse: NurseProfile = {
-    id: nurses[0]?.id || 'nurse-primary',
-    name: 'Nurse Priya Sharma',
-    phone: '9849012345',
-    email: 'priya.nursing@xpressnurse.in',
-    experienceYears: 5,
-    qualification: 'B.Sc Nursing (Registered RN)',
-    serviceArea: 'Hyderabad Central',
-    status: 'Active',
+    id: '',
+    name: '',
+    phone: '',
+    email: '',
+    experienceYears: 0,
+    qualification: '',
+    serviceArea: '',
+    status: 'Pending Verification',
     totalLeads: 0,
     convertedLeads: 0,
     totalReferrals: 0,
     pointsEarned: 0,
     referralEarningsRupees: 0,
-    rating: 5.0,
-    avatarUrl: '/images/nurse_priya.jpg',
-    certificateVerified: true
+    rating: 0,
+    certificateVerified: false
   };
 
   // Strictly resolve logged-in nurse first to prevent role/account hijacking
@@ -751,19 +652,19 @@ export const App: React.FC = () => {
       name: authUser.name,
       phone: authUser.phone || '',
       email: authUser.email || authUser.identifier,
-      experienceYears: authUser.experienceYears !== undefined && !isNaN(Number(authUser.experienceYears)) ? Math.max(0, Number(authUser.experienceYears)) : 5,
+      experienceYears: authUser.experienceYears !== undefined && !isNaN(Number(authUser.experienceYears)) ? Math.max(0, Number(authUser.experienceYears)) : 0,
       qualification: authUser.designation || 'Registered Nurse',
       serviceArea: authUser.serviceArea || 'Hyderabad Central',
       status: (authUser.status as any) || 'Active',
       totalLeads: 0,
       convertedLeads: 0,
       totalReferrals: 0,
-      pointsEarned: 1000,
+      pointsEarned: 0,
       referralEarningsRupees: 0,
-      rating: 4.9,
+      rating: 0,
       certificateVerified: Boolean((authUser as any).certificateVerified || authUser.status === 'Active'),
       certificateUrl: authUser.certificateUrl
-    } : (nurses[0] || fallbackNurse));
+    } : fallbackNurse);
 
   const resolvedCertUrl = rawActiveNurse?.certificateUrl || authUser?.certificateUrl;
   const isPending = (rawActiveNurse?.status === 'Pending Verification' || authUser?.status === 'Pending Verification') &&
@@ -1004,7 +905,7 @@ export const App: React.FC = () => {
   // Safe background data refresh with 60s throttle and equality checking to prevent high egress and disk IO exhaustion
   const refreshAllDataFromDb = async (force = false) => {
     const now = Date.now();
-    if (!force && now - lastRefreshTimestampRef.current < 60000) {
+    if (!force && now - lastRefreshTimestampRef.current < 30000) {
       return; // Throttled to prevent disk IO burn
     }
     lastRefreshTimestampRef.current = now;
@@ -1035,91 +936,7 @@ export const App: React.FC = () => {
       ]);
 
       if (remoteBookings !== null) {
-        const effectiveLeads = deduplicateLeads(remoteLeads !== null ? remoteLeads : leads);
-        const effectiveNurses = remoteNurses !== null ? remoteNurses : nurses;
-
-        // Only patient referrals approved or converted by Admin are allowed in bookings
-        const approvedPatientLeads = effectiveLeads.filter(
-          (l) => (l.status === 'Approved' || l.status === 'Converted') &&
-                 l.referralType !== 'nurse' &&
-                 !l.referredNursePhone &&
-                 Boolean(l.patientName)
-        );
-
-        const unapprovedLeadPhones = new Set(
-          effectiveLeads.filter((l) => l.status !== 'Approved' && l.status !== 'Converted')
-                        .map((l) => normalizePhone10(l.patientPhone))
-                        .filter(Boolean)
-        );
-        const unapprovedLeadCleanIds = new Set(
-          effectiveLeads.filter((l) => l.status !== 'Approved' && l.status !== 'Converted')
-                        .map((l) => (l.id.replace(/\D/g, '') || l.id).slice(-6))
-        );
-
-        // Filter out any bookings created for unapproved leads
-        const cleanMergedBookings = remoteBookings.filter((b) => {
-          const bPhone10 = normalizePhone10(b.patientPhone);
-          const bCleanId = b.id.replace(/\D/g, '').slice(-6);
-          if (b.notes?.includes('Patient Referral') && b.status === 'Pending') {
-            if (unapprovedLeadPhones.has(bPhone10) || unapprovedLeadCleanIds.has(bCleanId)) {
-              const hasApprovedMatch = approvedPatientLeads.some((al) =>
-                normalizePhone10(al.patientPhone) === bPhone10 ||
-                (al.id.replace(/\D/g, '') || al.id).slice(-6) === bCleanId
-              );
-              if (!hasApprovedMatch) return false;
-            }
-          }
-          return true;
-        });
-
-        approvedPatientLeads.forEach((l) => {
-          const lPhone10 = normalizePhone10(l.patientPhone);
-          const lName = (l.patientName || '').toLowerCase().trim();
-          const leadCleanDigits = l.id.replace(/\D/g, '') || l.id.slice(-6);
-          const deterministicId = `BK-${leadCleanDigits.slice(-6)}`;
-
-          const exists = cleanMergedBookings.some((b) =>
-            b.id === deterministicId ||
-            b.id === `BK-${leadCleanDigits.slice(-4)}` ||
-            (lPhone10 && normalizePhone10(b.patientPhone) === lPhone10) ||
-            (b.referringNurseId === l.nurseId && b.patientName && b.patientName.toLowerCase().trim() === lName)
-          );
-
-          if (!exists) {
-            const partnerUser = l.partnerId ? appUsers.find((u) => u.id === l.partnerId) : null;
-            const refNurse = l.nurseId ? effectiveNurses.find((n) => n.id === l.nurseId) : null;
-            const procedure = services.find((s) => s.id === l.serviceId);
-            const fee = Number(l.leadValueRupees) || (procedure?.priceNumber || 800);
-            const comm = Number(l.referralCommissionRupees) || Math.round(fee * 0.10);
-            const assignedNurse = l.assignedNurseId ? effectiveNurses.find((n) => n.id === l.assignedNurseId) : null;
-            const bStatus = (l.status === 'Converted' && (l.adminNotes?.includes('completed') || (l as any).completedAt)) ? 'Completed' : (l.assignedNurseId ? 'Assigned' : 'Pending');
-
-            const synthBooking: Booking = {
-              id: deterministicId,
-              patientName: l.patientName!,
-              patientPhone: l.patientPhone || '',
-              area: (l.area && l.area !== 'Gachibowli') ? l.area : (partnerUser?.serviceArea && partnerUser.serviceArea !== 'Gachibowli' ? partnerUser.serviceArea : 'Hyderabad'),
-              fullAddress: l.fullAddress || '',
-              serviceId: l.serviceId || 'saline-infusion',
-              serviceTitle: procedure?.title || l.serviceId || 'Clinical Service',
-              estimatedFee: fee,
-              status: bStatus,
-              assignedNurseId: l.assignedNurseId || undefined,
-              assignedNurseName: assignedNurse ? `${assignedNurse.name} (${assignedNurse.serviceArea})` : undefined,
-              nurseAcceptanceStatus: l.assignedNurseId ? 'Accepted' : undefined,
-              createdAt: l.submittedAt || new Date().toISOString(),
-              hasPrescription: false,
-              referringNurseId: l.partnerId ? undefined : l.nurseId,
-              referringNurseName: partnerUser ? `${partnerUser.name} (Partner)` : (refNurse?.name || 'Referred Nurse'),
-              referralBonusRupees: comm,
-              notes: `${l.notes ? 'Description: ' + l.notes + ' | ' : ''}Patient Referral by ${partnerUser ? partnerUser.name : (refNurse?.name || 'Nurse')}. [₹${comm} credited upon visit completion]`
-            };
-
-            cleanMergedBookings.unshift(synthBooking);
-          }
-        });
-
-        const deduplicatedMerged = deduplicateBookings(cleanMergedBookings);
+        const deduplicatedMerged = deduplicateBookings(remoteBookings);
         setBookings((prev) => {
           if (prev.length === deduplicatedMerged.length && JSON.stringify(prev) === JSON.stringify(deduplicatedMerged)) {
             return prev;
@@ -1226,13 +1043,19 @@ export const App: React.FC = () => {
     }
   };
 
+  const refreshDataRef = useRef(refreshAllDataFromDb);
+  refreshDataRef.current = refreshAllDataFromDb;
+  useEffect(() => {
+    if (authUser?.id) void refreshDataRef.current(true);
+  }, [authUser?.id]);
+
   // =========================================================================
   // ZERO-DELAY REALTIME SYNC ENGINE
   // Layer 1: BroadcastChannel (Instant Cross-Tab)
   // Layer 2: localStorage StorageEvent (Instant Cross-Window)
   // Layer 3: Focus & Tab Visibility Change (Instant when user switches tabs)
   // Layer 4: Supabase Realtime WebSocket Subscriptions
-  // Layer 5: High-Frequency Background Heartbeat Poller (Every 1.5 seconds)
+  // Layer 5: Visible-tab reconciliation every minute
   // =========================================================================
   useEffect(() => {
     const handleSyncEvent = (type: string, data: any) => {
@@ -1383,8 +1206,18 @@ export const App: React.FC = () => {
         });
       } else if (type === 'APP_USER_DELETE' && data?.id) {
         setAppUsers((prev) => prev.filter((u) => u.id !== data.id));
+        setAuthUser((prev) => {
+          if (!prev || prev.id !== data.id) return prev;
+          try {
+            sessionStorage.removeItem('xn_auth_user');
+            sessionStorage.removeItem(`xn_auth_user_${prev.role}`);
+            localStorage.removeItem('xn_auth_user');
+            localStorage.removeItem(`xn_auth_user_${prev.role}`);
+          } catch {}
+          return null;
+        });
       } else if (type === 'RESYNC_ALL') {
-        refreshAllDataFromDb(true);
+        refreshDataRef.current(true);
       }
     };
 
@@ -1414,7 +1247,7 @@ export const App: React.FC = () => {
     // 3. Tab Focus & Visibility Resync (instantly sync when switching between tabs without reload)
     const handleFocusOrVisibility = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        refreshAllDataFromDb();
+        refreshDataRef.current(true);
       }
     };
     window.addEventListener('focus', handleFocusOrVisibility);
@@ -1430,38 +1263,7 @@ export const App: React.FC = () => {
           if (payload.new && (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT')) {
             const raw: any = payload.new;
             setBookings((prev) => {
-              const mapped: Booking = {
-                id: raw.id,
-                createdAt: raw.created_at,
-                patientName: raw.patient_name || '',
-                patientPhone: raw.patient_phone || '',
-                patientAge: raw.patient_age ? Number(raw.patient_age) : undefined,
-                patientGender: raw.patient_gender,
-                serviceId: raw.service_id,
-                serviceTitle: raw.service_title || 'Home Visit',
-                area: raw.area || 'Hyderabad',
-                fullAddress: raw.full_address || `${raw.area}, Hyderabad`,
-                preferredDate: raw.preferred_date || 'Today',
-                preferredTime: raw.preferred_time || 'ASAP',
-                hasPrescription: Boolean(raw.has_prescription),
-                prescriptionFileName: raw.prescription_file_name,
-                prescriptionUrl: raw.prescription_url,
-                status: raw.status || 'Pending',
-                assignedNurseId: raw.assigned_nurse_id,
-                assignedNurseName: raw.assigned_nurse_name,
-                referringNurseId: raw.referring_nurse_id,
-                referringNurseName: raw.referring_nurse_name,
-                estimatedFee: Number(raw.estimated_fee) || 800,
-                nightSurcharge: Number(raw.night_surcharge) || 0,
-                referralBonusRupees: Number(raw.referral_bonus_rupees) || 0,
-                notes: raw.notes || '',
-                bookingType: raw.booking_type || ((raw.preferred_time?.toLowerCase().includes('immediate') || raw.preferred_date?.toLowerCase().includes('instant') || raw.preferred_date?.toLowerCase().includes('immediate')) ? 'Instant' : 'Scheduled'),
-                scheduledSlot: raw.scheduled_slot,
-                rejectionReason: raw.rejection_reason || undefined,
-                promoCode: raw.promo_code || undefined,
-                discountRupees: Number(raw.discount_rupees) || 0,
-                finalFee: raw.final_fee != null ? Number(raw.final_fee) : undefined
-              };
+              const mapped = mapBookingRow(raw);
               const exists = prev.some((b) => b.id === mapped.id);
               return exists ? prev.map((b) => (b.id === mapped.id ? mapped : b)) : [mapped, ...prev];
             });
@@ -1485,7 +1287,7 @@ export const App: React.FC = () => {
               name: raw.name || '',
               phone: raw.phone || '',
               email: raw.email || '',
-              experienceYears: raw.experience_years !== undefined && raw.experience_years !== null && !isNaN(Number(raw.experience_years)) ? Math.max(0, Number(raw.experience_years)) : 5,
+              experienceYears: raw.experience_years !== undefined && raw.experience_years !== null && !isNaN(Number(raw.experience_years)) ? Math.max(0, Number(raw.experience_years)) : 0,
               qualification: raw.qualification || 'B.Sc Nursing',
               serviceArea: raw.service_area || 'Hyderabad',
               status: raw.status || 'Active',
@@ -1495,7 +1297,7 @@ export const App: React.FC = () => {
               pointsEarned: Number(raw.points_earned) || 0,
               referralEarningsRupees: Number(raw.referral_earnings_rupees) || 0,
               totalPayout: Number(raw.total_payout) || (Number(raw.earnings_pending || 0) + Number(raw.referral_earnings_rupees || 0)),
-              rating: Number(raw.rating) || 4.9,
+              rating: Number(raw.rating) || 0,
               avatarUrl: raw.avatar_url,
               certificateVerified: Boolean(raw.certificate_verified),
               certificateUrl: raw.certificate_url,
@@ -1529,27 +1331,7 @@ export const App: React.FC = () => {
         async (payload) => {
           if (payload.new && (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT')) {
             const raw: any = payload.new;
-            const mapped: NurseLead = {
-              id: raw.id,
-              nurseId: raw.nurse_id,
-              patientName: raw.patient_name || raw.referred_nurse_name || 'Patient',
-              patientPhone: raw.patient_phone || raw.referred_nurse_phone || '',
-              serviceId: raw.service_id,
-              area: raw.area,
-              submittedAt: raw.submitted_at || new Date().toISOString(),
-              status: raw.status || 'Pending Approval',
-              assignedNurseId: raw.assigned_nurse_id,
-              leadValueRupees: Number(raw.lead_value_rupees) || 1000,
-              pointsAwarded: Math.round(Number(raw.points_awarded)) || 50,
-              referralCommissionRupees: Number(raw.referral_commission_rupees) || 100,
-              referredNurseName: raw.referred_nurse_name,
-              referredNursePhone: raw.referred_nurse_phone,
-              adminNotes: raw.admin_notes,
-              approvedBy: raw.approved_by,
-              approvedAt: raw.approved_at,
-              rejectedBy: raw.rejected_by,
-              rejectionReason: raw.rejection_reason
-            };
+            const mapped = mapLeadRow(raw);
             setLeads((prev) => {
               const exists = prev.some((l) => l.id === mapped.id);
               return exists ? prev.map((l) => (l.id === mapped.id ? mapped : l)) : [mapped, ...prev];
@@ -1572,7 +1354,7 @@ export const App: React.FC = () => {
               id: raw.id,
               patientName: raw.patient_name,
               patientPhone: raw.patient_phone,
-              patientAge: Number(raw.patient_age) || 30,
+              patientAge: raw.patient_age == null ? undefined : Number(raw.patient_age),
               area: raw.area,
               symptoms: raw.symptoms,
               status: raw.status || 'Pending Review',
@@ -1712,7 +1494,7 @@ export const App: React.FC = () => {
               mandal: raw.mandal || undefined,
               village: raw.village || undefined,
               skills: Array.isArray(raw.skills) ? raw.skills : [],
-              commissionPercent: raw.commission_percent !== undefined && raw.commission_percent !== null && !isNaN(Number(raw.commission_percent)) ? Number(raw.commission_percent) : 10,
+              commissionPercent: raw.commission_percent !== undefined && raw.commission_percent !== null && !isNaN(Number(raw.commission_percent)) ? Number(raw.commission_percent) : undefined,
               currentlyWorkingAt: raw.currently_working_at || undefined,
               profession: raw.profession || undefined,
               createdAt: raw.created_at
@@ -1750,20 +1532,22 @@ export const App: React.FC = () => {
           } else if (payload.eventType === 'DELETE') {
             const delId = (payload.old as any)?.id;
             if (delId) {
-              setAppUsers((prev) => prev.filter((u) => u.id !== delId));
+              handleSyncEvent('APP_USER_DELETE', { id: delId });
             }
           }
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') refreshDataRef.current(true);
+      });
 
-    // 5. Gentle Heartbeat Poller: Reduced from 1.5s to 5 minutes to eliminate disk IO budget depletion and excess egress.
+    // Reconcile visible dashboards once a minute if a realtime event was missed.
     // Live updates are already pushed instantaneously via Supabase WebSockets (above) and BroadcastChannel cross-tab.
     const heartbeatTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        refreshAllDataFromDb(false);
+        refreshDataRef.current(false);
       }
-    }, 300000);
+    }, 60000);
 
     return () => {
       supabase.removeChannel(channel);
@@ -1791,7 +1575,7 @@ export const App: React.FC = () => {
       }
     }
 
-    const bookingFee = Number(newBooking.estimatedFee || newBooking.finalFee || 800);
+    const bookingFee = Number(newBooking.estimatedFee || newBooking.finalFee || 0);
     const finalizedBooking: Booking = {
       ...newBooking,
       status: 'Pending', // Strictly Pending until Admin reviews, approves, and dispatches
@@ -1833,7 +1617,7 @@ export const App: React.FC = () => {
   // Handler: Nurse submits a patient referral lead (Direct to Admin - NOT auto-assigned to any nurse)
   const handleAddNewLead = (newLead: NurseLead) => {
     const procedure = services.find((s) => s.id === newLead.serviceId);
-    const fee = Number(newLead.leadValueRupees) || (procedure?.priceNumber || 800);
+    const fee = Number(newLead.leadValueRupees) || (procedure?.priceNumber || 0);
     const commissionRupees = Math.round(fee * 0.10); // 10% of service charge
 
     // Lead enters "Pending Approval" state directly for Admin review; 50 pts + 10% fee credited ONLY after Admin approval
@@ -1888,7 +1672,7 @@ export const App: React.FC = () => {
     const isAlreadyApproved = lead.status === 'Approved' || lead.status === 'Converted';
     const pointsToCredit = pointsAwarded > 0 ? pointsAwarded : 50;
     const procedure = services.find((s) => s.id === lead.serviceId);
-    const fee = Number(lead.billedAmount) || Number(lead.leadValueRupees) || (procedure?.priceNumber || 800);
+    const fee = Number(lead.billedAmount) || Number(lead.leadValueRupees) || (procedure?.priceNumber || 0);
 
     const isNurseReferral = lead.referralType === 'nurse' || Boolean(lead.referredNursePhone);
     const partnerIdSet = new Set(appUsers.filter(u => u.role === 'doctor').map(u => u.id));
@@ -1936,9 +1720,9 @@ export const App: React.FC = () => {
       )
     };
 
+    if (!await dbUpdateLeadById(leadId, approvedLead)) throw new Error('Could not approve referral. Please try again.');
     setLeads((prev) => prev.map((l) => (l.id === leadId ? approvedLead : l)));
     broadcastRealtimeUpdate('LEAD_UPDATE', approvedLead);
-    await dbUpdateLeadById(leadId, approvedLead);
 
     // If this lead corresponds to a referred nurse, activate and approve that nurse now!
     const referredNurse = findMatchingNurseForLead(lead, nurses);
@@ -2427,7 +2211,7 @@ export const App: React.FC = () => {
         patientName: patName,
         patientPhone: targetConsult.patientPhone,
         patientAge: targetConsult.patientAge,
-        patientGender: 'Female',
+        patientGender: undefined,
         area: targetConsult.area,
         fullAddress: `${targetConsult.area}, Hyderabad (Doctor Tele-Consult Order)`,
         preferredDate: formatDateDDMMYY(new Date()),
@@ -2565,7 +2349,7 @@ export const App: React.FC = () => {
     if (updates.status === 'Completed' && targetBooking.status !== 'Completed') {
       const assignedNurseId = targetBooking.assignedNurseId || updates.assignedNurseId;
       const procedure = services.find((s) => s.id === targetBooking.serviceId);
-      const fee = Number(targetBooking.finalFee !== undefined ? targetBooking.finalFee : (targetBooking.estimatedFee || procedure?.priceNumber || 800));
+      const fee = Number(targetBooking.finalFee !== undefined ? targetBooking.finalFee : (targetBooking.estimatedFee || procedure?.priceNumber || 0));
 
       // 1. Credit 70% service charge to the assigned nurse who performed and completed the visit
       if (assignedNurseId) {
@@ -2910,14 +2694,14 @@ export const App: React.FC = () => {
 
   // 3. Leads CRUD Handlers
   const handleCreateLead = async (l: NurseLead) => {
-    setLeads((prev) => [l, ...prev]);
+    if (!await dbInsertLead(l)) throw new Error('Could not save referral. Please try again.');
+    setLeads((prev) => [l, ...prev.filter(existing => existing.id !== l.id)]);
     broadcastRealtimeUpdate('LEAD_CREATE', l);
-    await dbInsertLead(l);
   };
   const handleUpdateLead = async (id: string, updates: Partial<NurseLead>) => {
+    if (!await dbUpdateLeadById(id, updates)) throw new Error('Could not save referral changes. Please try again.');
     setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, ...updates } : l)));
     broadcastRealtimeUpdate('LEAD_UPDATE', { id, ...updates });
-    await dbUpdateLeadById(id, updates);
   };
   const handleDeleteLead = async (id: string) => {
     const lead = leads.find((l) => l.id === id);
@@ -3025,11 +2809,12 @@ export const App: React.FC = () => {
 
   // 6. App Users CRUD Handlers
   const handleCreateAppUser = async (u: AppUser) => {
+    if (!await dbInsertAppUser(u)) throw new Error('Could not create partner profile. Please try again.');
     setAppUsers((prev) => [...prev, u]);
     broadcastRealtimeUpdate('APP_USER_CREATE', u);
-    await dbInsertAppUser(u);
   };
   const handleUpdateAppUser = async (id: string, updates: Partial<AppUser>) => {
+    if (!await dbUpdateAppUserById(id, updates)) throw new Error('Could not save partner profile. Please try again.');
     setAppUsers((prev) => prev.map((u) => (u.id === id ? { ...u, ...updates } : u)));
     setAuthUser((prev) => {
       if (prev && (prev.id === id || (prev.phone && updates.phone && prev.phone.replace(/\D/g, '') === updates.phone.replace(/\D/g, '')))) {
@@ -3056,7 +2841,6 @@ export const App: React.FC = () => {
       }
     } catch {}
     broadcastRealtimeUpdate('APP_USER_UPDATE', { id, ...updates });
-    await dbUpdateAppUserById(id, updates);
   };
   const handleDeleteAppUser = async (id: string) => {
     setAppUsers((prev) => {

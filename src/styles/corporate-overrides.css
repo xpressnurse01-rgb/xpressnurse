@@ -1881,3 +1881,68 @@ select:focus,
     font-size: 16px !important;
   }
 }
+
+
+/* Dashboard records become labeled cards on phones. */
+@media (max-width: 640px) {
+  .mobile-record-region .table-responsive:has(> table[data-mobile-ready]) {
+    overflow: visible !important;
+    border: 0 !important;
+    background: transparent;
+  }
+  .mobile-record-region table[data-mobile-ready] {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    border: 0;
+  }
+  .mobile-record-region table[data-mobile-ready] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .mobile-record-region table[data-mobile-ready] tbody {
+    display: grid;
+    gap: 0.85rem;
+    width: 100%;
+  }
+  .mobile-record-region table[data-mobile-ready] tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.35rem 1rem;
+    border: 1px solid #dbe3ed;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgb(15 23 42 / 4%);
+    overflow: hidden;
+  }
+  .mobile-record-region table[data-mobile-ready] td {
+    display: block;
+    min-width: 0 !important;
+    width: auto !important;
+    max-width: 100% !important;
+    padding: 0.8rem 0 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid #edf1f6;
+  }
+  .mobile-record-region table[data-mobile-ready] td:last-child { border-bottom: 0; }
+  .mobile-record-region table[data-mobile-ready] td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.35rem;
+    color: #64748b;
+    font-size: 0.69rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .mobile-record-region table[data-mobile-ready] td[data-label=""]::before { display: none; }
+  .mobile-record-region table[data-mobile-ready] td > div { max-width: 100%; flex-wrap: wrap; }
+  .mobile-record-region table[data-mobile-ready] td button,
+  .mobile-record-region table[data-mobile-ready] td select { min-height: 42px; }
+}

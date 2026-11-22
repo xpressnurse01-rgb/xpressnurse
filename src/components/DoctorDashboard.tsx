@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useMobileTableLabels } from '../hooks/useMobileTableLabels';
+import React, { useState, useMemo } from 'react';
 import { AppUser, NurseLead, ServiceItem, DoctorConsultation, ServiceId } from '../types';
-import { supabase } from '../lib/supabase';
+import { getPartnerCommission } from '../lib/partnerCalculations';
 import { 
   Users, 
   UserCheck, 
@@ -43,6 +44,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   onCreateLead,
   onLogout
 }) => {
+  const mobileTableRef = useMobileTableLabels();
   // Retrieve active logged-in partner profile (from prop or session storage fallback)
   const activePartner: AppUser | null = user || (() => {
     try {
@@ -70,72 +72,8 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   const partnerId = currentPartner?.id || activePartner?.id || '';
   const partnerPhone = currentPartner?.phone ? currentPartner.phone.replace(/\D/g, '') : (activePartner?.phone ? activePartner.phone.replace(/\D/g, '') : '');
 
-  // Direct live partner state fetched from Supabase
-  const [liveDbPartner, setLiveDbPartner] = useState<AppUser | null>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-    const fetchPartnerProfile = async () => {
-      const targetId = partnerId;
-      const targetPhone = partnerPhone;
-      if (!targetId && !targetPhone) return;
-
-      try {
-        let q = supabase.from('app_users').select('*');
-        if (targetId) {
-          q = q.eq('id', targetId);
-        } else if (targetPhone) {
-          q = q.eq('phone', targetPhone);
-        }
-        const { data, error } = await q.limit(1).maybeSingle();
-        if (!error && data && isMounted) {
-          const fresh: AppUser = {
-            id: data.id,
-            name: data.name || '',
-            role: data.role || 'doctor',
-            identifier: data.identifier || data.email || data.phone || '',
-            pin: data.pin || '',
-            phone: data.phone || '',
-            email: data.email || '',
-            designation: data.designation || '',
-            serviceArea: data.service_area || 'Hyderabad',
-            avatarUrl: data.avatar_url,
-            status: data.status || 'Active',
-            commissionPercent: data.commission_percent !== undefined && data.commission_percent !== null && !isNaN(Number(data.commission_percent)) ? Number(data.commission_percent) : 10,
-            currentlyWorkingAt: data.currently_working_at || undefined,
-            profession: data.profession || undefined
-          };
-          setLiveDbPartner(fresh);
-        }
-      } catch {}
-    };
-
-    fetchPartnerProfile();
-
-    const handleFocus = () => fetchPartnerProfile();
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleFocus);
-
-    return () => {
-      isMounted = false;
-      window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('visibilitychange', handleFocus);
-    };
-  }, [partnerId, partnerPhone]);
-
-  // Reactive commission percentage with multi-source fallback
-  const commissionPercent = useMemo(() => {
-    if (liveDbPartner?.commissionPercent !== undefined && !isNaN(Number(liveDbPartner.commissionPercent))) {
-      return Number(liveDbPartner.commissionPercent);
-    }
-    if (currentPartner?.commissionPercent !== undefined && !isNaN(Number(currentPartner.commissionPercent))) {
-      return Number(currentPartner.commissionPercent);
-    }
-    if (activePartner?.commissionPercent !== undefined && !isNaN(Number(activePartner.commissionPercent))) {
-      return Number(activePartner.commissionPercent);
-    }
-    return 10;
-  }, [liveDbPartner?.commissionPercent, currentPartner?.commissionPercent, activePartner?.commissionPercent]);
+  // App owns the live profile and updates it from the database and realtime channel.
+  const commissionPercent = currentPartner?.commissionPercent ?? 0;
 
   // Filter leads to ONLY show patients entered by this partner
   const myReferredPatients = useMemo(() => {
@@ -177,9 +115,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
       if (isAccepted) {
         accepted++;
         billedSum += billed;
-        const patientCommission = billed > 0 
-          ? Math.round((billed * commissionPercent) / 100) 
-          : (Number(p.referralCommissionRupees) || 0);
+        const patientCommission = getPartnerCommission(p, currentPartner).amount;
         earningsSum += patientCommission;
       } else if (isRejected) {
         rejected++;
@@ -195,7 +131,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
       rejectedCount: rejected,
       pendingCount: pending
     };
-  }, [myReferredPatients, commissionPercent]);
+  }, [myReferredPatients, currentPartner]);
 
   const handleSubmitReferral = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -234,9 +170,8 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         submittedAt: new Date().toISOString()
       };
 
-      if (onCreateLead) {
-        await onCreateLead(newLead);
-      }
+      if (!onCreateLead) throw new Error('Referral submission is unavailable. Please try again.');
+      await onCreateLead(newLead);
 
       confetti({
         particleCount: 50,
@@ -265,7 +200,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   const partnerWorkplace = currentPartner?.currentlyWorkingAt || activePartner?.currentlyWorkingAt || '';
 
   return (
-    <div style={{ minHeight: '100vh', background: '#F8FAFC', paddingBottom: '3rem' }}>
+    <div ref={mobileTableRef} className="mobile-record-region" style={{ minHeight: '100vh', background: '#F8FAFC', paddingBottom: '3rem' }}>
       {/* Top Header Bar */}
       <header style={{
         background: '#FFFFFF',
@@ -601,7 +536,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: 650 }}>
+              <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: 650 }}>
                 <thead>
                   <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     <th style={{ padding: '0.85rem 1.25rem', fontWeight: 750 }}>Patient Details</th>
@@ -617,10 +552,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                     const isAccepted = patient.status === 'Approved' || patient.status === 'Converted';
                     const isRejected = patient.status === 'Rejected';
                     const billed = Number(patient.billedAmount || 0);
-                    const effectiveRate = Number(patient.partnerCommissionPercent) || commissionPercent;
-                    const patientCommission = billed > 0
-                      ? Math.round((billed * effectiveRate) / 100)
-                      : (Number(patient.referralCommissionRupees) || 0);
+                    const { rate: effectiveRate, amount: patientCommission } = getPartnerCommission(patient, currentPartner);
 
                     return (
                       <tr 

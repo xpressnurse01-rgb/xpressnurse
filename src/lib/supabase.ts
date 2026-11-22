@@ -379,16 +379,16 @@ export async function dbFindNurseByReferralCode(code: string): Promise<NurseProf
           name: match.name,
           phone: match.phone,
           email: match.email,
-          experienceYears: Number(match.experience_years) || 3,
+          experienceYears: Number(match.experience_years) || 0,
           qualification: match.qualification || 'Registered Nurse',
           serviceArea: match.service_area || 'Hyderabad',
           status: match.status || 'Active',
           totalLeads: Number(match.total_leads) || 0,
           convertedLeads: Number(match.converted_leads) || 0,
           totalReferrals: Number(match.total_referrals) || 0,
-          pointsEarned: Number(match.points_earned) || 1000,
+          pointsEarned: Number(match.points_earned) || 0,
           referralEarningsRupees: Number(match.referral_earnings_rupees) || 0,
-          rating: Number(match.rating) || 4.9,
+          rating: Number(match.rating) || 0,
           avatarUrl: match.avatar_url || undefined,
           certificateVerified: Boolean(match.certificate_verified),
           certificateUrl: match.certificate_url || undefined,
@@ -469,7 +469,7 @@ export async function dbFetchNurses(): Promise<NurseProfile[] | null> {
       totalReferrals: Number(n.total_referrals) || 0,
       pointsEarned: n.points_earned != null && !isNaN(Number(n.points_earned)) ? Math.max(0, Math.round(Number(n.points_earned))) : 0,
       referralEarningsRupees: n.referral_earnings_rupees != null && !isNaN(Number(n.referral_earnings_rupees)) ? Math.max(0, Number(n.referral_earnings_rupees)) : 0,
-      rating: Number(n.rating) || 4.90,
+      rating: Number(n.rating) || 0,
       avatarUrl: n.avatar_url || undefined,
       certificateVerified: isVerified,
       certificateUrl: resolvedCertUrl,
@@ -520,7 +520,7 @@ export async function dbFetchNurses(): Promise<NurseProfile[] | null> {
         name: u.name || 'Staff Nurse',
         phone: u.phone || '',
         email: u.email || u.identifier || '',
-        experienceYears: Number(u.experience_years) || 3,
+        experienceYears: Number(u.experience_years) || 0,
         qualification: u.designation || 'Registered Nurse',
         serviceArea: u.service_area || u.serviceArea || 'Hyderabad',
         pin: u.pin ? String(u.pin).trim() : undefined,
@@ -580,7 +580,7 @@ export async function dbUpdateNurse(n: NurseProfile): Promise<boolean> {
       total_referrals: Math.round(Number(n.totalReferrals)) || 0,
       points_earned: n.pointsEarned != null && !isNaN(Number(n.pointsEarned)) ? Math.max(0, Math.round(Number(n.pointsEarned))) : 0,
       referral_earnings_rupees: n.referralEarningsRupees != null && !isNaN(Number(n.referralEarningsRupees)) ? Math.max(0, Number(n.referralEarningsRupees)) : 0,
-      rating: Number(n.rating) || 4.90,
+      rating: Number(n.rating) || 0,
       avatar_url: n.avatarUrl || null,
       certificate_verified: Boolean(n.certificateVerified ?? true),
       certificate_url: n.certificateUrl || null,
@@ -670,7 +670,7 @@ export async function dbInsertNurse(n: NurseProfile): Promise<boolean> {
       total_referrals: Math.round(Number(n.totalReferrals)) || 0,
       points_earned: n.pointsEarned != null && !isNaN(Number(n.pointsEarned)) ? Math.max(0, Math.round(Number(n.pointsEarned))) : 0,
       referral_earnings_rupees: n.referralEarningsRupees != null && !isNaN(Number(n.referralEarningsRupees)) ? Math.max(0, Number(n.referralEarningsRupees)) : 0,
-      rating: Number(n.rating) || 4.90,
+      rating: Number(n.rating) || 0,
       avatar_url: n.avatarUrl || null,
       certificate_verified: Boolean(n.certificateVerified ?? true),
       certificate_url: n.certificateUrl || null,
@@ -923,22 +923,12 @@ export async function dbDeleteMultipleNurses(ids: string[]): Promise<boolean> {
 // 3. BOOKINGS TABLE (public.bookings)
 // ============================================================================
 
-export async function dbFetchBookings(): Promise<Booking[] | null> {
-  const data = await executeWithRetry(async () => {
-    return await supabase
-      .from('bookings')
-      .select('*')
-      .order('created_at', { ascending: false });
-  });
-
-  if (data === null) return null;
-
-  return data.map((b: any) => ({
+export const mapBookingRow = (b: any): Booking => ({
     id: b.id,
     createdAt: b.created_at,
     patientName: b.patient_name,
     patientPhone: b.patient_phone,
-    patientAge: b.patient_age !== null ? Number(b.patient_age) : undefined,
+    patientAge: b.patient_age != null ? Number(b.patient_age) : undefined,
     patientGender: b.patient_gender || undefined,
     serviceId: b.service_id,
     serviceTitle: b.service_title,
@@ -963,7 +953,7 @@ export async function dbFetchBookings(): Promise<Booking[] | null> {
     assignedNurseName: b.assigned_nurse_name,
     referringNurseId: b.referring_nurse_id,
     referringNurseName: b.referring_nurse_name,
-    estimatedFee: Number(b.estimated_fee) || 800,
+    estimatedFee: Number(b.estimated_fee) || 0,
     nightSurcharge: Number(b.night_surcharge) || 0,
     referralBonusRupees: Number(b.referral_bonus_rupees) || 0,
     notes: b.notes,
@@ -978,7 +968,19 @@ export async function dbFetchBookings(): Promise<Booking[] | null> {
     numberOfVisits: b.number_of_visits != null ? Number(b.number_of_visits) : undefined,
     invoiceNumber: b.invoice_number || undefined,
     invoiceUrl: b.invoice_url || undefined
-  }));
+});
+
+export async function dbFetchBookings(): Promise<Booking[] | null> {
+  const data = await executeWithRetry(async () => {
+    return await supabase
+      .from('bookings')
+      .select('*')
+      .order('created_at', { ascending: false });
+  });
+
+  if (data === null) return null;
+
+  return data.map(mapBookingRow);
 }
 
 export async function dbSaveBooking(b: Booking): Promise<boolean> {
@@ -1187,6 +1189,40 @@ export async function dbDeleteMultipleBookings(ids: string[]): Promise<boolean> 
 // 4. LEADS TABLE (public.leads)
 // ============================================================================
 
+export const mapLeadRow = (l: any): NurseLead => ({
+    id: l.id,
+    nurseId: l.nurse_id,
+    nurseName: l.nurse_name || undefined,
+    nursePhone: l.nurse_phone || undefined,
+    patientAge: l.patient_age == null ? undefined : Number(l.patient_age),
+    patientGender: l.patient_gender || undefined,
+    fullAddress: l.full_address || undefined,
+    adminNotes: l.admin_notes || undefined,
+    approvedAt: l.approved_at || undefined,
+    approvedBy: l.approved_by || undefined,
+    rejectedBy: l.rejected_by || undefined,
+    partnerCommissionPercent: l.partner_commission_percent == null ? undefined : Number(l.partner_commission_percent),
+    patientName: l.patient_name || undefined,
+    patientPhone: l.patient_phone || undefined,
+    serviceId: l.service_id,
+    area: l.area,
+    submittedAt: l.submitted_at,
+    referralType: l.referral_type,
+    status: l.status || 'Pending Approval',
+    assignedNurseId: l.assigned_nurse_id,
+    leadValueRupees: Number(l.lead_value_rupees) || 0,
+    pointsAwarded: l.points_awarded != null && !isNaN(Number(l.points_awarded)) ? Math.round(Number(l.points_awarded)) : 0,
+    referralCommissionRupees: Number(l.referral_commission_rupees) || 0,
+    referredNurseName: l.referred_nurse_name || undefined,
+    referredNursePhone: l.referred_nurse_phone || undefined,
+    qualification: l.qualification || undefined,
+    experienceYears: l.experience_years == null ? undefined : Number(l.experience_years),
+    rejectionReason: l.rejection_reason || undefined,
+    notes: l.notes || undefined,
+    partnerId: l.partner_id || undefined,
+    billedAmount: l.billed_amount !== undefined && l.billed_amount !== null && !isNaN(Number(l.billed_amount)) ? Number(l.billed_amount) : 0
+});
+
 export async function dbFetchLeads(): Promise<NurseLead[] | null> {
   const data = await executeWithRetry(async () => {
     return await supabase
@@ -1197,30 +1233,7 @@ export async function dbFetchLeads(): Promise<NurseLead[] | null> {
 
   if (data === null) return null;
 
-  return data.map((l: any) => ({
-    id: l.id,
-    nurseId: l.nurse_id,
-    patientName: l.patient_name || undefined,
-    patientPhone: l.patient_phone || undefined,
-    serviceId: l.service_id,
-    area: l.area,
-    submittedAt: l.submitted_at,
-    referralType: l.referral_type,
-    status: l.status || 'Pending Approval',
-    assignedNurseId: l.assigned_nurse_id,
-    leadValueRupees: Number(l.lead_value_rupees) || 1000.00,
-    pointsAwarded: l.points_awarded != null && !isNaN(Number(l.points_awarded)) ? Math.round(Number(l.points_awarded)) : 50,
-    referralCommissionRupees: Number(l.referral_commission_rupees) || 100.00,
-    referralRupees: Number(l.referral_commission_rupees) || 100.00,
-    referredNurseName: l.referred_nurse_name || undefined,
-    referredNursePhone: l.referred_nurse_phone || undefined,
-    qualification: l.qualification || undefined,
-    experienceYears: Number(l.experience_years) || 3,
-    rejectionReason: l.rejection_reason || undefined,
-    notes: l.notes || undefined,
-    partnerId: l.partner_id || undefined,
-    billedAmount: l.billed_amount !== undefined && l.billed_amount !== null && !isNaN(Number(l.billed_amount)) ? Number(l.billed_amount) : 0
-  }));
+  return data.map(mapLeadRow);
 }
 
 export async function dbSaveLead(lead: NurseLead): Promise<boolean> {
@@ -1249,14 +1262,14 @@ export async function dbSaveLead(lead: NurseLead): Promise<boolean> {
       referral_type: lead.referralType || 'patient',
       status: lead.status || 'Pending Approval',
       assigned_nurse_id: cleanAssignedNurseId,
-      lead_value_rupees: Number(lead.leadValueRupees) || 1000.00,
+      lead_value_rupees: Number(lead.leadValueRupees) || 0,
       billed_amount: Number(lead.billedAmount ?? 0) || 0,
-      points_awarded: lead.pointsAwarded != null && !isNaN(Number(lead.pointsAwarded)) ? Math.round(Number(lead.pointsAwarded)) : 50,
+      points_awarded: lead.pointsAwarded != null && !isNaN(Number(lead.pointsAwarded)) ? Math.round(Number(lead.pointsAwarded)) : 0,
       referral_commission_rupees: Number(lead.referralCommissionRupees) || 0,
       referred_nurse_name: lead.referredNurseName || null,
       referred_nurse_phone: lead.referredNursePhone || null,
       qualification: lead.qualification || null,
-      experience_years: !isNaN(Number(lead.experienceYears)) ? Math.max(0, Math.round(Number(lead.experienceYears))) : 3,
+      experience_years: !isNaN(Number(lead.experienceYears)) ? Math.max(0, Math.round(Number(lead.experienceYears))) : null,
       rejection_reason: lead.rejectionReason || null
     };
 
@@ -1339,7 +1352,7 @@ export async function dbUpdateLeadById(id: string, updates: Partial<NurseLead>):
   if (updates.rejectionReason !== undefined) payload.rejection_reason = updates.rejectionReason;
 
   try {
-    const { error } = await supabase.from('leads').update(payload).eq('id', id);
+    const { error, data } = await supabase.from('leads').update(payload).eq('id', id).select('id');
     if (error) {
       console.warn('[DB] Supabase leads update warning:', error.message);
       if (error.message && error.message.includes('column')) {
@@ -1352,12 +1365,12 @@ export async function dbUpdateLeadById(id: string, updates: Partial<NurseLead>):
         safeLeadKeys.forEach((k) => {
           if (payload[k] !== undefined) fallback[k] = payload[k];
         });
-        const retry = await supabase.from('leads').update(fallback).eq('id', id);
-        return !retry.error;
+        const retry = await supabase.from('leads').update(fallback).eq('id', id).select('id');
+        return !retry.error && Boolean(retry.data?.length);
       }
       return false;
     }
-    return true;
+    return Boolean(data?.length);
   } catch {
     return false;
   }
@@ -1744,7 +1757,7 @@ export async function dbFetchAppUsers(): Promise<AppUser[]> {
           mandal: u.mandal || undefined,
           village: u.village || undefined,
           skills: Array.isArray(u.skills) ? u.skills : (typeof u.skills === 'string' && u.skills.trim() ? (u.skills.startsWith('[') ? (() => { try { return JSON.parse(u.skills); } catch { return []; } })() : u.skills.split(',').map((s: string) => s.trim())) : []),
-          commissionPercent: u.commission_percent !== undefined && u.commission_percent !== null && !isNaN(Number(u.commission_percent)) ? Number(u.commission_percent) : 10,
+          commissionPercent: u.commission_percent !== undefined && u.commission_percent !== null && !isNaN(Number(u.commission_percent)) ? Number(u.commission_percent) : undefined,
           currentlyWorkingAt: u.currently_working_at || undefined,
           profession: u.profession || undefined,
           createdAt: u.created_at
@@ -1995,9 +2008,13 @@ export async function dbUpdateAppUserById(id: string, updates: Partial<AppUser>)
       if (updates.identifier) orConditions.push(`identifier.eq.${updates.identifier}`);
       if (id.includes('@')) orConditions.push(`email.eq.${id}`);
       if (orConditions.length > 0) {
-        await supabase.from('app_users').update(payload).or(orConditions.join(','));
+        const retry = await supabase.from('app_users').update(payload).or(orConditions.join(',')).select('id');
+        error = retry.error;
+        data = retry.data;
       }
     }
+
+    if (!error && (!data || data.length === 0)) return false;
 
     if (!error) {
       try {

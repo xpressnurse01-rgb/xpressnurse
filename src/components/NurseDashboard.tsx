@@ -1,3 +1,4 @@
+import { useMobileTableLabels } from '../hooks/useMobileTableLabels';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   NurseProfile,
@@ -127,26 +128,17 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   onUpdateBooking,
   onRefreshData
 }) => {
+  const mobileTableRef = useMobileTableLabels();
   const bookings = useMemo(() => deduplicateBookings(rawBookings), [rawBookings]);
   const leads = useMemo(() => deduplicateLeads(rawLeads), [rawLeads]);
-  const fallbackServices: ServiceItem[] = [
-    { id: 'saline-infusion', title: 'IV Saline / Antibiotic Infusion', priceNumber: 899, singleVisitPrice: 899, indicativePrice: '₹899' },
-    { id: 'wound-dressing', title: 'Wound Dressing & Bed Sore Care', priceNumber: 799, singleVisitPrice: 799, indicativePrice: '₹799' },
-    { id: 'foleys-catheter', title: 'Foley Catheter Placement / Wash', priceNumber: 1299, singleVisitPrice: 1299, indicativePrice: '₹1299' },
-    { id: 'ryles-tube', title: 'Ryles NG Tube Insertion', priceNumber: 1299, singleVisitPrice: 1299, indicativePrice: '₹1299' },
-    { id: 'suture-removal', title: 'Suture / Surgical Staple Removal', priceNumber: 999, singleVisitPrice: 999, indicativePrice: '₹999' },
-    { id: 'injection-administration', title: 'IM / IV Injection & Vitals', priceNumber: 699, singleVisitPrice: 699, indicativePrice: '₹699' },
-    { id: 'doctor-consult', title: 'Tele-Doctor Consult & Prescription', priceNumber: 299, singleVisitPrice: 299, indicativePrice: '₹299' },
-    { id: 'vitals-monitoring', title: 'Senior Citizen General Health Check', priceNumber: 699, singleVisitPrice: 699, indicativePrice: '₹699' }
-  ];
-  const serviceList: ServiceItem[] = (services && services.length > 0) ? services : fallbackServices;
+  const serviceList = services;
   const liveNurse = useMemo(() => {
     const matched = allNurses?.find((n) =>
       (currentNurse?.id && n.id === currentNurse.id) ||
       (n.phone && currentNurse?.phone && n.phone.replace(/\D/g, '') === currentNurse.phone.replace(/\D/g, '')) ||
       (n.email && currentNurse?.email && n.email.toLowerCase().trim() === currentNurse.email.toLowerCase().trim())
     );
-    const base = matched || currentNurse || (allNurses && allNurses.length > 0 ? allNurses[0] : null);
+    const base = matched || currentNurse || null;
     if (!base) return null;
     const certUrl = matched?.certificateUrl || currentNurse?.certificateUrl || base.certificateUrl;
     const isAct = matched?.status === 'Active' || currentNurse?.status === 'Active';
@@ -161,21 +153,21 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   }, [allNurses, currentNurse]);
 
   const nurse: NurseProfile = (liveNurse as NurseProfile) || {
-    id: 'nurse-primary',
-    name: 'Staff Nurse',
-    phone: '9849012345',
-    email: 'nurse@xpressnurse.in',
-    experienceYears: 5,
-    qualification: 'B.Sc Nursing (Registered RN)',
-    serviceArea: 'Gachibowli',
-    status: 'Active',
+    id: '',
+    name: '',
+    phone: '',
+    email: '',
+    experienceYears: 0,
+    qualification: '',
+    serviceArea: '',
+    status: 'Pending Verification',
     totalLeads: 0,
     convertedLeads: 0,
     totalReferrals: 0,
     pointsEarned: 0,
     referralEarningsRupees: 0,
-    rating: 5.0,
-    certificateVerified: true
+    rating: 0,
+    certificateVerified: false
   };
 
   const matchingLead = useMemo(() => findMatchingLeadForNurse(nurse, leads), [nurse, leads]);
@@ -193,7 +185,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   const [patientName, setPatientName] = useState('');
   const [patientPhone, setPatientPhone] = useState('');
   const [patientAge, setPatientAge] = useState('');
-  const [patientGender, setPatientGender] = useState<'Female' | 'Male' | 'Other'>('Female');
+  const [patientGender, setPatientGender] = useState<'' | 'Female' | 'Male' | 'Other'>('');
   const [serviceId, setServiceId] = useState<ServiceId>('saline-infusion');
   const [otherServiceName, setOtherServiceName] = useState('');
   const [area, setArea] = useState<HyderabadArea>(nurse.serviceArea || 'Gachibowli');
@@ -513,7 +505,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   };
 
   return (
-    <div className="nurse-dashboard" style={{ background: '#F8FAFC', minHeight: '90vh', padding: '1rem 0 3rem' }}>
+    <div ref={mobileTableRef} className="nurse-dashboard mobile-record-region" style={{ background: '#F8FAFC', minHeight: '90vh', padding: '1rem 0 3rem' }}>
       <div className="container nurse-dashboard-container" style={{ maxWidth: 960 }}>
 
         {/* ================================================================= */}
@@ -939,7 +931,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
                   <div>
                     <h4 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0F172A' }}>
-                      {cleanPatientNameOnly(activeVisits[0].patientName)} ({activeVisits[0].patientAge || 45} yrs, {activeVisits[0].patientGender || 'Patient'})
+                      {cleanPatientNameOnly(activeVisits[0].patientName)} {[activeVisits[0].patientAge ? `${activeVisits[0].patientAge} yrs` : '', activeVisits[0].patientGender].filter(Boolean).join(', ')}
                     </h4>
                     <div style={{ fontSize: '0.9rem', color: '#334155', fontWeight: 600, marginTop: '0.2rem' }}>
                       Service: <strong style={{ color: '#0284C7' }}>{activeVisits[0].serviceTitle}</strong>

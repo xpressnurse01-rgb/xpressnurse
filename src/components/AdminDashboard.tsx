@@ -1,3 +1,5 @@
+import { useMobileTableLabels } from '../hooks/useMobileTableLabels';
+import { getPartnerCommission } from '../lib/partnerCalculations';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Booking,
@@ -244,13 +246,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onDeleteMultipleAppUsers,
   onRefreshData
 }) => {
+  const mobileTableRef = useMobileTableLabels();
   const bookings = useMemo(() => deduplicateBookings(rawBookings), [rawBookings]);
   const leads = useMemo(() => deduplicateLeads(rawLeads), [rawLeads]);
 
   const [activeTab, setActiveTab] = useState<'routing' | 'bookings' | 'nurses' | 'services' | 'leads' | 'consultations' | 'coupons' | 'credentials' | 'storage'>('routing');
-  const [testSimPatientArea, setTestSimPatientArea] = useState<HyderabadArea>('LB Nagar');
-  const [testSimReferringNurse, setTestSimReferringNurse] = useState<string>('none');
-  const [simulationResult, setSimulationResult] = useState<string | null>(null);
+
 
   // --------------------------------------------------------------------------
   // CLOUDFLARE R2 STORAGE & INVOICE MANAGEMENT STATE
@@ -339,7 +340,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (booking) {
       const inv = generateInvoiceDetails(booking);
       if (!inv.items || inv.items.length === 0) {
-        const fee = Number(booking.finalFee !== undefined ? booking.finalFee : (booking.estimatedFee || 800));
+        const fee = Number(booking.finalFee !== undefined ? booking.finalFee : (booking.estimatedFee || 0));
         inv.items = [
           {
             id: 'item-1',
@@ -354,7 +355,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
       setPreviewInvoice(inv);
     } else {
-      const initialRate = services[0]?.priceNumber || services[0]?.singleVisitPrice || 800;
+      const initialRate = services[0]?.priceNumber || services[0]?.singleVisitPrice || 0;
       const initialTitle = services[0]?.title || 'Clinical Nursing Care';
       const newInv: InvoiceDetails = {
         invoiceNumber: `XN-INV-2026-MANUAL-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -362,16 +363,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         bookingId: 'CUSTOM-' + Date.now().toString().slice(-4),
         patientName: '',
         patientPhone: '',
-        patientAge: 45,
-        patientGender: 'Female',
+        patientAge: undefined,
+        patientGender: undefined,
         fullAddress: '',
-        area: 'Banjara Hills',
+        area: '',
         serviceTitle: initialTitle,
         serviceDate: new Date().toISOString().split('T')[0],
         timeSlot: 'Morning (09:00 AM - 01:00 PM)',
         numberOfVisits: 1,
         serviceId: services[0]?.id || 'saline-infusion',
-        assignedNurseName: nurses[0]?.name || 'Assigned Fleet RN',
+        assignedNurseName: '',
         baseAmount: initialRate,
         items: [
           {
@@ -418,7 +419,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleSelectExistingPatientBooking = (found: Booking) => {
     const inv = generateInvoiceDetails(found);
-    const fee = Number(found.finalFee !== undefined ? found.finalFee : (found.estimatedFee || 800));
+    const fee = Number(found.finalFee !== undefined ? found.finalFee : (found.estimatedFee || 0));
     if (!inv.items || inv.items.length === 0) {
       inv.items = [
         {
@@ -439,7 +440,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleResetToBlankInvoice = () => {
-    const initialRate = services[0]?.priceNumber || services[0]?.singleVisitPrice || 800;
+    const initialRate = services[0]?.priceNumber || services[0]?.singleVisitPrice || 0;
     const initialTitle = services[0]?.title || 'Clinical Home Care';
     setPreviewInvoice({
       invoiceNumber: `XN-INV-2026-MANUAL-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -447,16 +448,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       bookingId: 'CUSTOM-' + Date.now().toString().slice(-4),
       patientName: '',
       patientPhone: '',
-      patientAge: 45,
-      patientGender: 'Female',
+      patientAge: undefined,
+      patientGender: undefined,
       fullAddress: '',
-      area: 'Banjara Hills',
+      area: '',
       serviceTitle: initialTitle,
       serviceDate: formatDateDDMMYY(new Date()),
       timeSlot: 'Morning (09:00 AM - 01:00 PM)',
       numberOfVisits: 1,
       serviceId: services[0]?.id || 'saline-infusion',
-      assignedNurseName: nurses[0]?.name || 'Assigned Fleet RN',
+      assignedNurseName: '',
       baseAmount: initialRate,
       items: [
         {
@@ -512,9 +513,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           description: prev.serviceTitle || services[0]?.title || 'Clinical Nursing Care',
           date: prev.serviceDate || new Date().toISOString().split('T')[0],
           slot: prev.timeSlot || 'Morning (09:00 AM - 01:00 PM)',
-          rate: Number(prev.baseAmount) || 800,
+          rate: Number(prev.baseAmount) || 0,
           quantity: 1,
-          amount: Number(prev.baseAmount) || 800
+          amount: Number(prev.baseAmount) || 0
         }
       ];
 
@@ -523,7 +524,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const nextSlot = customSlot || 'M';
       const title = serviceTitle || lastItem?.description || prev.serviceTitle || services[0]?.title || 'Clinical Care';
       const matchedSrv = services.find(s => s.title.toLowerCase().trim() === title.toLowerCase().trim());
-      const rate = customRate !== undefined ? customRate : (matchedSrv ? (Number(matchedSrv.priceNumber || matchedSrv.singleVisitPrice) || 800) : (lastItem?.rate || Number(prev.baseAmount) || 800));
+      const rate = customRate !== undefined ? customRate : (matchedSrv ? (Number(matchedSrv.priceNumber || matchedSrv.singleVisitPrice) || 0) : (lastItem?.rate || Number(prev.baseAmount) || 0));
 
       const newItem: InvoiceItem = {
         id: 'item-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
@@ -751,6 +752,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleSaveAndSyncInvoice = async () => {
     if (!previewInvoice) return;
+    if (!previewInvoice.patientName.trim() || !previewInvoice.patientPhone.trim()) {
+      showToast('Enter the patient name and phone before saving the invoice.', 'error');
+      return;
+    }
     try {
       const sanitizedInvoice: InvoiceDetails = {
         ...previewInvoice,
@@ -825,14 +830,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         const newBookingPayload: Booking = {
           id: newBookingId,
           createdAt: new Date().toISOString(),
-          patientName: previewInvoice.patientName?.trim() || 'Direct Patient',
-          patientPhone: previewInvoice.patientPhone?.trim() || '+91 99999 99999',
-          patientAge: Number(previewInvoice.patientAge) || 45,
-          patientGender: (previewInvoice.patientGender as any) || 'Female',
+          patientName: previewInvoice.patientName.trim(),
+          patientPhone: previewInvoice.patientPhone.trim(),
+          patientAge: previewInvoice.patientAge ? Number(previewInvoice.patientAge) : undefined,
+          patientGender: previewInvoice.patientGender || undefined,
           serviceTitle: primaryProcedure,
           serviceId: (matchedService?.id || 'saline-infusion') as any,
-          area: previewInvoice.area || 'Banjara Hills',
-          fullAddress: previewInvoice.fullAddress?.trim() || `${previewInvoice.area || 'Banjara Hills'}, Hyderabad`,
+          area: previewInvoice.area || '',
+          fullAddress: previewInvoice.fullAddress.trim(),
           preferredDate: allDates,
           preferredTime: allSlots,
           scheduledSlot: allSlots,
@@ -1328,7 +1333,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (l.nurseId && partnerIdSet.has(l.nurseId)) return true;
       const cleanNursePhone = (l.referredNursePhone || l.nursePhone || '').replace(/\D/g, '');
       if (cleanNursePhone && partnerPhoneSet.has(cleanNursePhone)) return true;
-      if (l.nurseName && (l.nurseName.toLowerCase().includes('partner') || l.nurseName.toLowerCase().includes('doctor'))) return true;
       return false;
     });
   }, [leads, doctorsList]);
@@ -1349,8 +1353,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       .reduce((sum, l) => {
         const billed = Number(l.billedAmount) || 0;
         const partnerUser = doctorsList.find(d => d.id === l.partnerId || (d.phone && l.nursePhone && d.phone.replace(/\D/g, '') === l.nursePhone.replace(/\D/g, '')));
-        const commPct = (partnerUser && partnerUser.commissionPercent !== undefined) ? Number(partnerUser.commissionPercent) : (Number(l.partnerCommissionPercent) || 10);
-        const commRupees = Number(l.referralCommissionRupees) > 0 ? Number(l.referralCommissionRupees) : Math.round((billed * commPct) / 100);
+        const { amount: commRupees } = getPartnerCommission(l, partnerUser);
         return sum + commRupees;
       }, 0);
   }, [partnerLeads, doctorsList]);
@@ -1596,8 +1599,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     id: '',
     patientName: '',
     patientPhone: '',
-    patientAge: 45,
-    patientGender: 'Female',
+    patientAge: '',
+    patientGender: '',
     serviceTitle: 'IV Saline Infusion',
     serviceId: 'saline-infusion' as ServiceId,
     area: 'LB Nagar' as HyderabadArea,
@@ -1618,15 +1621,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       id: 'BK-' + Math.floor(1000 + Math.random() * 9000),
       patientName: '',
       patientPhone: '',
-      patientAge: 45,
-      patientGender: 'Female',
+      patientAge: '',
+      patientGender: '',
       serviceTitle: services[0]?.title || 'IV Saline Infusion',
       serviceId: (services[0]?.id as ServiceId) || 'saline-infusion',
       area: 'Gachibowli',
       fullAddress: '',
       status: 'Pending',
       assignedNurseId: '',
-      estimatedFee: services[0]?.priceNumber || 800,
+      estimatedFee: services[0]?.priceNumber || 0,
       hasPrescription: false,
       notes: '',
       bookingType: 'instant',
@@ -1642,8 +1645,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       id: b.id,
       patientName: b.patientName,
       patientPhone: b.patientPhone,
-      patientAge: b.patientAge || 45,
-      patientGender: b.patientGender || 'Female',
+      patientAge: b.patientAge == null ? '' : String(b.patientAge),
+      patientGender: b.patientGender || '',
       serviceTitle: b.serviceTitle,
       serviceId: b.serviceId,
       area: b.area,
@@ -1668,7 +1671,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
     const assignedNurseObj = nurses.find((n) => n.id === bookingForm.assignedNurseId);
     const existingPayout = editingBooking?.nursePayoutRupees;
-    const bookingFee = Number(editingBooking?.finalFee !== undefined ? editingBooking.finalFee : (bookingForm.estimatedFee || 800));
+    const bookingFee = Number(editingBooking?.finalFee !== undefined ? editingBooking.finalFee : (bookingForm.estimatedFee || 0));
     const calculatedNurseCut = Math.round(bookingFee * 0.70);
     const finalPayout = (bookingForm.status === 'Completed')
       ? (existingPayout || calculatedNurseCut)
@@ -1680,8 +1683,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       createdAt: editingBooking ? editingBooking.createdAt : new Date().toISOString(),
       patientName: bookingForm.patientName.trim(),
       patientPhone: bookingForm.patientPhone.trim(),
-      patientAge: Number(bookingForm.patientAge),
-      patientGender: (bookingForm.patientGender as 'Male' | 'Female' | 'Other') || 'Female',
+      patientAge: bookingForm.patientAge ? Number(bookingForm.patientAge) : undefined,
+      patientGender: bookingForm.patientGender || undefined,
       serviceTitle: bookingForm.serviceTitle,
       serviceId: bookingForm.serviceId,
       area: bookingForm.area,
@@ -1782,7 +1785,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleVerifyAndAcceptService = async (b: Booking) => {
-    const fee = Number(b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 800));
+    const fee = Number(b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 0));
     const nursePayout = Math.round(fee * 0.70);
     const confirmed = window.confirm(
       `Verify and accept service completion for booking #${b.id}?\n\nPatient: ${b.patientName}\nNurse: ${b.assignedNurseName || 'Assigned Nurse'}\nDuty Earnings to Credit (70%): ₹${nursePayout}\n\nClick OK to finalize booking and release earnings to nurse.`
@@ -2180,7 +2183,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       skills: Array.isArray(n.skills) ? n.skills : [],
       status: n.status || 'Active',
       certificateVerified: !!n.certificateVerified,
-      rating: n.rating || 4.9,
+      rating: n.rating || 0,
       pin: (n.pin && n.pin.trim() !== '') ? n.pin.trim() : (existingUser?.pin ? String(existingUser.pin).trim() : ''),
       totalLeads: m.totalLeadsCount,
       convertedLeads: m.convertedLeadsCount,
@@ -2243,7 +2246,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       total_payout: Number(nurseForm.totalPayout) || 0,
       earningsPaid: Number(nurseForm.earningsPaid) || 0,
       earningsPending: Number(nurseForm.earningsPending) || 0,
-      rating: Number(nurseForm.rating) || 4.9,
+      rating: Number(nurseForm.rating) || 0,
       avatarUrl: nurseForm.avatarUrl || (editingNurse ? editingNurse.avatarUrl : undefined),
       currentlyWorkingAt: nurseForm.currentlyWorkingAt?.trim() || undefined,
       certificateVerified: isVerifiedNow,
@@ -2804,7 +2807,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       area: (l.area as HyderabadArea) || 'LB Nagar',
       nurseId: l.nurseId || 'nurse-101',
       status: l.status,
-      leadValueRupees: l.leadValueRupees || 800,
+      leadValueRupees: l.leadValueRupees || 0,
       pointsAwarded: l.pointsAwarded || 50,
       billedAmount: l.billedAmount || 0,
       notes: l.notes || '',
@@ -2820,7 +2823,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
     const partnerUser = appUsers.find(u => u.id === editingLead?.partnerId || u.id === leadForm.nurseId || (editingLead?.nursePhone && u.phone === editingLead.nursePhone));
-    const effectiveCommissionPct = Number(editingLead?.partnerCommissionPercent) || Number(partnerUser?.commissionPercent) || 10;
+    const effectiveCommissionPct = partnerUser?.commissionPercent ?? editingLead?.partnerCommissionPercent ?? 0;
     const computedCommission = Math.round((Number(leadForm.billedAmount) || 0) * (effectiveCommissionPct / 100));
 
     const leadPayload: NurseLead = {
@@ -2893,14 +2896,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       ? doctorsList.find(d => d.id === lead.partnerId || (lead.nurseId && d.id === lead.nurseId) || (d.phone && lead.nursePhone && d.phone.replace(/\D/g, '') === lead.nursePhone.replace(/\D/g, '')))
       : null;
     const commPct = isPartner
-      ? ((partnerUser && partnerUser.commissionPercent !== undefined) ? Number(partnerUser.commissionPercent) : (Number(lead.partnerCommissionPercent) || 10))
+      ? ((partnerUser && partnerUser.commissionPercent !== undefined) ? Number(partnerUser.commissionPercent) : (Number(lead.partnerCommissionPercent) || 0))
       : 10;
 
     // Calculate commission: use partner commission rate (e.g. 30%) if partner lead, or 10% for nurses
     let defaultRupees = 50; // Default 50 for nurse referrals
     if (lead.referralType !== 'nurse' && !lead.referredNursePhone) {
       const procedure = services.find(s => s.id === lead.serviceId);
-      const fee = Number(lead.billedAmount) || Number(lead.leadValueRupees) || (procedure?.priceNumber || 800);
+      const fee = Number(lead.billedAmount) || Number(lead.leadValueRupees) || (procedure?.priceNumber || 0);
       defaultRupees = Number(lead.referralCommissionRupees) > 0 ? Number(lead.referralCommissionRupees) : Math.round((fee * commPct) / 100);
     }
 
@@ -2976,7 +2979,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       let bId: string | undefined = undefined;
       if (onApproveLead && (lead.status === 'Pending Approval' || lead.status === 'Submitted')) {
         const procedure = services.find(s => s.id === lead.serviceId);
-        const fee = Number(lead.leadValueRupees) || (procedure?.priceNumber || 800);
+        const fee = Number(lead.leadValueRupees) || (procedure?.priceNumber || 0);
         const comm = Math.round(fee * 0.10);
         bId = (await onApproveLead(lead.id, 50, comm, 'Approved for direct dispatch')) as any;
       }
@@ -3068,7 +3071,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [consultForm, setConsultForm] = useState({
     id: '',
     patientName: '',
-    patientAge: 45,
+    patientAge: '',
     patientPhone: '',
     symptoms: '',
     area: 'Gachibowli' as HyderabadArea,
@@ -3084,7 +3087,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setConsultForm({
       id: 'DOC-REQ-' + Math.floor(100 + Math.random() * 900),
       patientName: '',
-      patientAge: 45,
+      patientAge: '',
       patientPhone: '',
       symptoms: '',
       area: 'Gachibowli',
@@ -3102,7 +3105,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setConsultForm({
       id: c.id,
       patientName: c.patientName,
-      patientAge: c.patientAge || 45,
+      patientAge: c.patientAge == null ? '' : String(c.patientAge),
       patientPhone: c.patientPhone,
       symptoms: c.symptoms,
       area: c.area,
@@ -3124,7 +3127,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const consultPayload: DoctorConsultation = {
       id: editingConsult ? editingConsult.id : consultForm.id,
       patientName: consultForm.patientName.trim(),
-      patientAge: Number(consultForm.patientAge),
+      patientAge: consultForm.patientAge ? Number(consultForm.patientAge) : undefined,
       patientPhone: consultForm.patientPhone.trim(),
       symptoms: consultForm.symptoms.trim(),
       area: consultForm.area as HyderabadArea,
@@ -3252,7 +3255,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       designation: finalDesignation,
       serviceArea: userForm.serviceArea.trim() as any,
       status: userForm.status,
-      commissionPercent: userForm.role === 'doctor' ? (Number(userForm.commissionPercent) || 10) : undefined
+      commissionPercent: userForm.role === 'doctor' ? (Number(userForm.commissionPercent) || 0) : undefined
     };
 
     if (editingUser && onUpdateAppUser) {
@@ -3280,31 +3283,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   };
 
-  // Test Routing Simulation Engine
-  const runRoutingSimulation = () => {
-    if (testSimReferringNurse !== 'none') {
-      // RULE 1: Referral stays with the nurse
-      const referringNurseObj = nurses.find((n) => n.id === testSimReferringNurse);
-      setSimulationResult(
-        `[RULE 1 TRIGGERED] Direct Nurse Referral: Assigned back to ${referringNurseObj?.name} (${referringNurseObj?.serviceArea}). 10% referral revenue & 50 points credited.`
-      );
-    } else {
-      // RULE 2: Area-based routing
-      const matchingNurse = nurses.find((n) => n.serviceArea === testSimPatientArea);
-      if (matchingNurse) {
-        setSimulationResult(
-          `[RULE 2 TRIGGERED] Area-Based Auto Routing: Patient in ${testSimPatientArea} matched to nearest localized nurse: ${matchingNurse.name} (Service Area: ${matchingNurse.serviceArea}). Real-time notification dispatched to nurse's dashboard.`
-        );
-      } else {
-        setSimulationResult(
-          `[RULE 2 TRIGGERED] Fallback Routing: No nurse currently stationed strictly in ${testSimPatientArea}. Routed to nearest regional fleet supervisor.`
-        );
-      }
-    }
-  };
-
   return (
-    <div className="panel-container container">
+    <div ref={mobileTableRef} className="panel-container container mobile-record-region">
       {/* Admin Panel Header */}
       <div className="panel-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
@@ -4395,7 +4375,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               const isAwaitingNurse = !isCompleted && !isAcceptedByNurse && !isDeclinedByNurse && !isServiceDone && b.status === 'Assigned';
 
                               if (isCompleted) {
-                                const fee = Number(b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 800));
+                                const fee = Number(b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 0));
                                 const nurseCut = b.nursePayoutRupees || Math.round(fee * 0.70);
                                 return (
                                   <div>
@@ -4411,7 +4391,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               }
 
                               if (isServiceDone) {
-                                const fee = Number(b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 800));
+                                const fee = Number(b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 0));
                                 const pendingPayout = Math.round(fee * 0.70);
                                 return (
                                   <div>
@@ -5814,9 +5794,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="card">
           <div className="card-header" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
             <div>
-              <h3 className="card-title">Patient & Colleague Nurse Referrals</h3>
+              <h3 className="card-title">All Referrals</h3>
               <p style={{ fontSize: '0.84rem', color: 'var(--neutral-500)', margin: 0 }}>
-                Total: {leads.length} referrals ({leads.filter((l) => l.referralType !== 'nurse' && !l.referredNursePhone).length} Patient, {leads.filter((l) => l.referralType === 'nurse' || Boolean(l.referredNursePhone)).length} Nurse) | Every approved referral gives the nurse +50 Reward Points
+                Total: {leads.length} referrals ({leads.filter((l) => l.referralType !== 'nurse' && !l.referredNursePhone && !partnerLeads.some(p => p.id === l.id)).length} Patient, {leads.filter((l) => l.referralType === 'nurse' || Boolean(l.referredNursePhone)).length} Nurse, {partnerLeads.length} Partner) | Nurse rewards and partner commissions are shown separately
               </p>
             </div>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -6087,7 +6067,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <th>Phone</th>
                       <th>Service / Details</th>
                       <th>Area</th>
-                      <th>Referring Nurse</th>
+                      <th>Referred by</th>
                       <th>Reward</th>
                       <th>Status</th>
                       <th style={{ textAlign: 'right' }}>Actions</th>
@@ -6110,7 +6090,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         : null;
                       const partnerCommissionRate = (partnerUser && partnerUser.commissionPercent !== undefined)
                         ? Number(partnerUser.commissionPercent)
-                        : (Number(l.partnerCommissionPercent) || 10);
+                        : (Number(l.partnerCommissionPercent) || 0);
                       const partnerDisplayName = partnerUser?.name || l.nurseName || 'Referral Partner';
                       const matchingNurse = isNurseRef ? findMatchingNurseForLead(l, nurses) : undefined;
                       const matchingBooking = !isNurseRef ? findMatchingBookingForPatientLead(l, bookings) : undefined;
@@ -6195,7 +6175,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 color: '#6D28D9',
                                 border: '1px solid #DDD6FE'
                               }}>
-                                🤝 Partner
+                                🤝 Partner patient
                               </span>
                             ) : isNurseRef ? (
                               <span style={{
@@ -6227,7 +6207,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 color: '#0369A1',
                                 border: '1px solid #BAE6FD'
                               }}>
-                                🩺 Patient
+                                🩺 Nurse-referred patient
                               </span>
                             )}
                           </td>
@@ -6241,7 +6221,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   <span>Colleague Nurse Referral {l.experienceYears ? `• ${l.experienceYears} yrs exp` : ''}</span>
                                 ) : (
                                   <span>
-                                    {l.patientGender ? `${l.patientGender}` : 'Patient'}
+                                    {l.patientGender ? `${l.patientGender}` : (isPartnerRef ? 'Patient referred by a partner' : 'Patient referred by a nurse')}
                                     {l.patientAge ? ` • Age ${l.patientAge}` : ''}
                                   </span>
                                 )}
@@ -6261,19 +6241,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {isNurseRef ? (
                               <div>
                                 <div style={{ fontWeight: 600, color: '#5B21B6' }}>
-                                  {l.qualification || 'B.Sc / GNM Nursing'}
+                                  {l.qualification || 'Qualification not provided'}
                                 </div>
                                 <div style={{ fontSize: '0.72rem', color: '#7C3AED' }}>
-                                  {l.experienceYears ? `${l.experienceYears} Yrs Experience` : 'Registered Nurse'}
+                                  {l.experienceYears != null ? `${l.experienceYears} Yrs Experience` : 'Experience not provided'}
                                 </div>
                               </div>
                             ) : (
                               <div>
                                 <div style={{ fontWeight: 600, color: '#0369A1' }}>
-                                  {l.serviceTitle || (services.find((s) => s.id === l.serviceId)?.title) || l.serviceId || 'Nursing Care'}
+                                  {l.serviceTitle || (services.find((s) => s.id === l.serviceId)?.title) || 'Service not selected'}
                                 </div>
                                 <div style={{ fontSize: '0.72rem', color: 'var(--neutral-500)' }}>
-                                  Value: ₹{l.leadValueRupees || 800}
+                                  {l.leadValueRupees != null ? `Value: ₹${l.leadValueRupees}` : 'Value not provided'}
                                 </div>
                               </div>
                             )}
@@ -6336,7 +6316,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ) : isPartnerRef ? (
                               <div>
                                 <strong style={{ color: '#059669', fontSize: '0.9rem' }}>
-                                  ₹{(Number(l.referralCommissionRupees) > 0 ? Number(l.referralCommissionRupees) : Math.round(((Number(l.billedAmount) || 0) * partnerCommissionRate) / 100)).toLocaleString('en-IN')}
+                                  ₹{getPartnerCommission(l, partnerUser).amount.toLocaleString('en-IN')}
                                 </strong>
                                 <div style={{ fontSize: '0.72rem', color: '#7C3AED', fontWeight: 600, marginTop: '2px' }}>
                                   {partnerCommissionRate}% Commission
@@ -6348,15 +6328,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ) : (
                               <div>
                                 <strong style={{ color: '#059669', fontSize: '0.9rem' }}>
-                                  +{l.pointsAwarded || 50} pts
+                                  +{l.pointsAwarded ?? 0} pts
                                 </strong>
                                 {l.referralType !== 'nurse' && !l.referredNursePhone ? (
                                   <div style={{ fontSize: '0.74rem', color: '#0284C7', fontWeight: 700, marginTop: '2px' }}>
-                                    + ₹{l.referralCommissionRupees || Math.round((Number(l.leadValueRupees) || 800) * 0.10)} (10%)
+                                    + ₹{l.referralCommissionRupees ?? 0} (10%)
                                   </div>
                                 ) : (
                                   <div style={{ fontSize: '0.72rem', color: '#7C3AED', fontWeight: 600, marginTop: '2px' }}>
-                                    + ₹{l.referralCommissionRupees || 50} Bonus
+                                    + ₹{l.referralCommissionRupees ?? 0} Bonus
                                   </div>
                                 )}
                               </div>
@@ -6369,9 +6349,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   l.status === 'Submitted' ? 'info' : 'neutral'
                               }`}>
                               {isPending ? '⏳ Waiting Approval' :
-                                l.status === 'Converted' ? '✓ Completed (+50 Pts & 10% Paid)' :
+                                l.status === 'Converted' ? '✓ Completed' :
                                   (isApproved && (l.referralType !== 'nurse' && !l.referredNursePhone)) ? '✓ Approved (Booking Queued)' :
-                                    isApproved ? '✓ Approved (+50 Pts)' :
+                                    isApproved ? '✓ Approved' :
                                       isRejected ? '✕ Rejected' : l.status}
                             </span>
                             {isRejected && (l.rejectionReason || l.adminNotes) && (
@@ -6578,7 +6558,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               }}
             >
               <Users size={16} />
-              <span>👥 Registered Partners ({doctorsList.length})</span>
+              <span>👥 Partner Accounts ({doctorsList.length})</span>
               {pendingDoctorsCount > 0 && (
                 <span style={{
                   background: '#EF4444',
@@ -7260,8 +7240,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           const isRejected = l.status === 'Rejected';
                           const billed = Number(l.billedAmount) || 0;
                           const partnerUser = doctorsList.find(d => d.id === l.partnerId || (d.phone && l.nursePhone && d.phone.replace(/\D/g, '') === l.nursePhone.replace(/\D/g, '')));
-                          const commPct = (partnerUser && partnerUser.commissionPercent !== undefined) ? Number(partnerUser.commissionPercent) : (Number(l.partnerCommissionPercent) || 10);
-                          const commRupees = Number(l.referralCommissionRupees) > 0 ? Number(l.referralCommissionRupees) : Math.round((billed * commPct) / 100);
+                          const { rate: commPct, amount: commRupees } = getPartnerCommission(l, partnerUser);
 
                           return (
                             <tr key={l.id} style={{ background: isPending ? '#FFFDF5' : undefined, borderLeft: isPending ? '4px solid #F59E0B' : undefined }}>
@@ -7328,11 +7307,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       onClick={async () => {
                                         const newCommRupees = Math.round((inlineBilledInput * commPct) / 100);
                                         if (onUpdateLead) {
-                                          await onUpdateLead(l.id, {
-                                            billedAmount: inlineBilledInput,
-                                            referralCommissionRupees: newCommRupees
-                                          });
-                                          showToast(`Saved billed amount ₹${inlineBilledInput} (Partner gets ₹${newCommRupees})`);
+                                          try {
+                                            await onUpdateLead(l.id, { billedAmount: inlineBilledInput, referralCommissionRupees: newCommRupees });
+                                            showToast(`Saved billed amount ₹${inlineBilledInput} (Partner gets ₹${newCommRupees})`);
+                                          } catch (error) {
+                                            showToast(error instanceof Error ? error.message : 'Could not save billed amount.', 'error');
+                                            return;
+                                          }
                                         }
                                         setEditingBilledLeadId(null);
                                       }}
@@ -9551,7 +9532,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
                   <span style={{ fontSize: '0.75rem', background: '#ECFDF5', color: '#059669', padding: '3px 8px', borderRadius: 9999, fontWeight: 700, border: '1px solid #A7F3D0', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
-                    <span>Fee: ₹{searchAssignBooking.finalFee !== undefined ? searchAssignBooking.finalFee : (searchAssignBooking.estimatedFee || 800)}</span>
+                    <span>Fee: ₹{searchAssignBooking.finalFee !== undefined ? searchAssignBooking.finalFee : (searchAssignBooking.estimatedFee || 0)}</span>
                     {searchAssignBooking.promoCode && (
                       <span style={{ fontSize: '0.65rem', color: '#047857' }}>🎉 {searchAssignBooking.promoCode} (-₹{searchAssignBooking.discountRupees})</span>
                     )}
@@ -9722,7 +9703,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <div style={{ fontSize: '0.78rem', color: '#64748B', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginTop: 2 }}>
                               <span>Zone: <strong>{n.serviceArea}</strong></span>
                               <span>•</span>
-                              <span>Exp: {n.experienceYears || (n as unknown as { experience?: string }).experience || 3} yrs</span>
+                              <span>Exp: {n.experienceYears ?? 'Not provided'} yrs</span>
                               <span>•</span>
                               <span>Active Visits: <strong>{activeCount}</strong></span>
                             </div>
@@ -9882,7 +9863,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     min={1}
                     max={120}
                     value={bookingForm.patientAge}
-                    onChange={(e) => setBookingForm({ ...bookingForm, patientAge: Number(e.target.value) })}
+                    onChange={(e) => setBookingForm({ ...bookingForm, patientAge: e.target.value })}
                     className="form-control"
                   />
                 </div>
@@ -9893,6 +9874,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     value={bookingForm.patientGender}
                     onChange={(e) => setBookingForm({ ...bookingForm, patientGender: e.target.value })}
                   >
+                    <option value="">Not specified</option>
                     <option value="Female">Female</option>
                     <option value="Male">Male</option>
                     <option value="Other">Other</option>
@@ -11467,7 +11449,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <option key={n.id} value={n.id}>{n.name} ({n.serviceArea})</option>
                 ))}
                 {appUsers.filter(u => u.role === 'doctor').map((u) => (
-                  <option key={u.id} value={u.id}>{u.name} (Partner • {u.commissionPercent || 10}%)</option>
+                  <option key={u.id} value={u.id}>{u.name} (Partner • {u.commissionPercent ?? 0}%)</option>
                 ))}
               </select>
             </div>
@@ -11701,7 +11683,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               : 10;
             const referringNurse = nurses.find((n) => n.id === approvalModalLead.nurseId);
             const serviceObj = services.find((s) => s.id === approvalModalLead.serviceId);
-            const procedureFee = Number(approvalModalLead.billedAmount) || approvalModalLead.leadValueRupees || serviceObj?.priceNumber || 800;
+            const procedureFee = Number(approvalModalLead.billedAmount) || approvalModalLead.leadValueRupees || serviceObj?.priceNumber || 0;
 
             const refCandidate = (approvalModalLead.referralType === 'nurse' || approvalModalLead.referredNursePhone)
               ? nurses.find((n) =>
@@ -12064,7 +12046,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 min={1}
                 max={120}
                 value={consultForm.patientAge}
-                onChange={(e) => setConsultForm({ ...consultForm, patientAge: Number(e.target.value) })}
+                onChange={(e) => setConsultForm({ ...consultForm, patientAge: e.target.value })}
                 className="form-control"
               />
             </div>
@@ -12755,1454 +12737,1482 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
 {/* 2. CUSTOM INVOICE GENERATOR & PREVIEW MODAL */ }
 {
-  isInvoicePreviewModalOpen && previewInvoice && (
-    <div
-      className="modal-overlay"
-      data-lenis-prevent="true"
-      onClick={() => setIsInvoicePreviewModalOpen(false)}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 999999,
-        backgroundColor: 'rgba(15, 23, 42, 0.78)',
-        backdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1rem',
-        overflowY: 'auto'
-      }}
-    >
-      <div
-        className="modal-box"
-        data-lenis-prevent="true"
-        onClick={(e) => e.stopPropagation()}
-        onWheel={(e) => e.stopPropagation()}
-        style={{
-          maxWidth: 1080,
-          width: '100%',
-          borderRadius: 20,
-          pointerEvents: 'auto',
-          maxHeight: '94vh',
-          height: '94vh',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: '0 30px 80px -15px rgba(2, 12, 27, 0.55)',
-          overflow: 'hidden',
-          background: '#FFFFFF',
-          border: '1px solid #CBD5E1'
-        }}
-      >
-        {/* 1. Fixed Header */}
-        <div className="modal-header" style={{ padding: '0.9rem 1.4rem', background: '#FAFAFA', borderBottom: '1px solid var(--neutral-200)', flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Receipt size={22} />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <h3 style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--primary-navy-950)', margin: 0 }}>
-                  Flexible Custom Invoice Generator
-                </h3>
-                <span style={{ fontSize: '0.75rem', fontWeight: 800, padding: '2px 9px', borderRadius: 9999, background: '#ECFDF5', color: '#059669', border: '1px solid #A7F3D0' }}>
-                  Payable: ₹{previewInvoice.totalAmount}
-                </span>
-                <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '2px 9px', borderRadius: 9999, background: '#EFF6FF', color: '#0284C7', border: '1px solid #BFDBFE' }}>
-                  {previewInvoice.items?.length || 1} Service Slot{(previewInvoice.items?.length || 1) > 1 ? 's' : ''}
-                </span>
-              </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--neutral-500)', marginTop: '2px' }}>
-                Invoice #{previewInvoice.invoiceNumber} • Add multiple dates, slots, custom line items & discounts
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsInvoicePreviewModalOpen(false)}
-            className="modal-close-btn"
-            style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-            title="Close"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* 2. Source Selector & Tab Switcher Bar */}
-        <div style={{ padding: '0.75rem 1.4rem', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 280, position: 'relative' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--primary-navy-950)', whiteSpace: 'nowrap' }}>Order Source:</span>
-            <select
-              className="form-control"
-              style={{ height: 34, fontSize: '0.8rem', fontWeight: 600, background: '#FFFFFF', flex: 1 }}
-              value={previewInvoice.bookingId}
-              onChange={(e) => {
-                const selectedId = e.target.value;
-                if (selectedId === 'custom') {
-                  handleResetToBlankInvoice();
-                } else {
-                  const found = bookings.find((b) => b.id === selectedId);
-                  if (found) {
-                    handleSelectExistingPatientBooking(found);
-                  }
-                }
-              }}
-            >
-              <option value="custom">✏️ Custom / Manual Invoice (Blank Template)</option>
-              <optgroup label={`Active Patient Bookings (${bookings.length})`}>
-                {bookings.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    #{b.id} — {cleanPatientNameOnly(b.patientName)} ({b.serviceTitle}) • ₹{b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 800)} • {b.area}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-            <button
-              type="button"
-              onClick={handleResetToBlankInvoice}
-              style={{
-                height: 34,
-                padding: '0 0.75rem',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                borderRadius: 8,
-                border: '1px solid #CBD5E1',
-                background: (previewInvoice.bookingId && previewInvoice.bookingId.startsWith('CUSTOM-')) ? '#EFF6FF' : '#FFFFFF',
-                color: (previewInvoice.bookingId && previewInvoice.bookingId.startsWith('CUSTOM-')) ? '#0284C7' : '#475569',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                whiteSpace: 'nowrap'
-              }}
-              title="Create new blank invoice"
-            >
-              <Plus size={13} />
-              <span>Blank</span>
-            </button>
-          </div>
-
-          {/* View Switcher Pills */}
-          <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '3px', borderRadius: 10, gap: '2px' }}>
-            <button
-              type="button"
-              onClick={() => setInvoiceModalTab('edit')}
-              style={{
-                padding: '0.4rem 0.95rem',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                borderRadius: 8,
-                border: 'none',
-                cursor: 'pointer',
-                background: invoiceModalTab === 'edit' ? '#FFFFFF' : 'transparent',
-                color: invoiceModalTab === 'edit' ? '#0F172A' : '#64748B',
-                boxShadow: invoiceModalTab === 'edit' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem'
-              }}
-            >
-              <Edit2 size={13} />
-              <span>Customize & Schedules ({previewInvoice.items?.length || 1})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setInvoiceModalTab('preview')}
-              style={{
-                padding: '0.4rem 0.95rem',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                borderRadius: 8,
-                border: 'none',
-                cursor: 'pointer',
-                background: invoiceModalTab === 'preview' ? '#FFFFFF' : 'transparent',
-                color: invoiceModalTab === 'preview' ? '#0F172A' : '#64748B',
-                boxShadow: invoiceModalTab === 'preview' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem'
-              }}
-            >
-              <Eye size={13} />
-              <span>Bill Preview (₹{previewInvoice.totalAmount})</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 3. Fully Scrollable Content Body */}
-        <div
-          data-lenis-prevent="true"
-          onWheel={(e) => e.stopPropagation()}
-          style={{
-            flex: '1 1 0%',
-            minHeight: 0,
-            overflowY: 'auto',
-            padding: '1.25rem 1.4rem',
-            WebkitOverflowScrolling: 'touch',
-            overscrollBehavior: 'contain',
-            background: '#F8FAFC'
-          }}
-        >
-          {invoiceModalTab === 'edit' ? (
-            /* EDIT PARAMETERS & MULTI-ROW BUILDER VIEW */
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
-              {/* Card 1: Patient & Location & Staff Overview */}
-              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: '1.1rem 1.25rem', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <User size={15} style={{ color: '#0284C7' }} />
-                  <span>Patient & Attending Staff Details</span>
-                </div>
-
-                {/* Dedicated Search Field for Existing Patients */}
-                <div style={{ marginBottom: '1rem', background: '#F0F9FF', border: '1px solid #BAE6FD', borderRadius: 12, padding: '0.85rem 1rem', position: 'relative' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexWrap: 'wrap', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0369A1', display: 'flex', alignItems: 'center', gap: '0.35rem', margin: 0 }}>
-                      <Search size={14} style={{ color: '#0284C7' }} />
-                      <span>Search Existing Patients</span>
-                      <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#0284C7', background: '#E0F2FE', padding: '1px 6px', borderRadius: 4 }}>
-                        Autofill Name, Phone, Area & History
-                      </span>
-                    </label>
-                    {previewInvoice.bookingId && !previewInvoice.bookingId.startsWith('CUSTOM-') && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 700, background: '#DCFCE7', padding: '2px 8px', borderRadius: 6, border: '1px solid #86EFAC' }}>
-                          ✓ Linked to Booking #{previewInvoice.bookingId}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleResetToBlankInvoice}
-                          style={{ fontSize: '0.7rem', color: '#64748B', background: '#FFFFFF', border: '1px solid #CBD5E1', padding: '2px 7px', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ position: 'relative' }}>
-                    <input
-                      type="text"
-                      value={customInvoicePatientSearch}
-                      onChange={(e) => {
-                        setCustomInvoicePatientSearch(e.target.value);
-                        setIsPatientSearchDropdownOpen(true);
-                      }}
-                      onFocus={() => setIsPatientSearchDropdownOpen(true)}
-                      onBlur={() => setTimeout(() => setIsPatientSearchDropdownOpen(false), 250)}
-                      placeholder="Search patient by full name, phone number, booking ref (#BK-...), or area..."
-                      className="form-control"
-                      style={{
-                        minHeight: 40,
-                        height: 40,
-                        fontSize: '0.86rem',
-                        fontWeight: 500,
-                        paddingLeft: '2.3rem',
-                        paddingRight: '2rem',
-                        background: '#FFFFFF',
-                        borderColor: isPatientSearchDropdownOpen ? '#0284C7' : '#BAE6FD',
-                        boxShadow: isPatientSearchDropdownOpen ? '0 0 0 3px rgba(2, 132, 199, 0.15)' : 'none'
-                      }}
-                    />
-                    <Search size={15} style={{ position: 'absolute', left: 11, top: 12, color: '#0284C7', pointerEvents: 'none' }} />
-                    {customInvoicePatientSearch && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomInvoicePatientSearch('');
-                          setIsPatientSearchDropdownOpen(false);
-                        }}
-                        style={{ position: 'absolute', right: 9, top: 11, background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8' }}
-                        title="Clear search"
-                      >
-                        <X size={15} />
-                      </button>
-                    )}
-
-                    {/* Search Results Dropdown */}
-                    {isPatientSearchDropdownOpen && (
-                      <div style={{
-                        position: 'absolute',
-                        top: '100%',
-                        left: 0,
-                        right: 0,
-                        marginTop: 5,
-                        background: '#FFFFFF',
-                        borderRadius: 12,
-                        boxShadow: '0 12px 30px -4px rgba(0,0,0,0.18), 0 4px 8px -2px rgba(0,0,0,0.08)',
-                        border: '1px solid #CBD5E1',
-                        maxHeight: 280,
-                        overflowY: 'auto',
-                        zIndex: 150
-                      }}>
-                        {searchedExistingPatients.length === 0 ? (
-                          <div style={{ padding: '1rem', fontSize: '0.82rem', color: '#64748B', textAlign: 'center' }}>
-                            No existing patient matching "{customInvoicePatientSearch}". You can enter custom details below.
-                          </div>
-                        ) : (
-                          <div>
-                            <div style={{ padding: '0.5rem 0.95rem', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', fontSize: '0.7rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <span>{customInvoicePatientSearch.trim() ? `Found ${searchedExistingPatients.length} Matching Patient${searchedExistingPatients.length > 1 ? 's' : ''}` : `Recent Patients (${searchedExistingPatients.length})`}</span>
-                              <span style={{ fontSize: '0.67rem', color: '#0284C7', fontWeight: 700 }}>Click to autofill invoice</span>
-                            </div>
-                            {searchedExistingPatients.map((b) => (
-                              <div
-                                key={b.id}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  handleSelectExistingPatientBooking(b);
-                                }}
-                                style={{
-                                  padding: '0.7rem 0.95rem',
-                                  borderBottom: '1px solid #F1F5F9',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  justifyContent: 'space-between',
-                                  alignItems: 'center',
-                                  transition: 'background 0.15s ease'
-                                }}
-                                onMouseEnter={(e) => (e.currentTarget.style.background = '#F0F9FF')}
-                                onMouseLeave={(e) => (e.currentTarget.style.background = '#FFFFFF')}
-                              >
-                                <div>
-                                  <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                    <span>{cleanPatientNameOnly(b.patientName)}</span>
-                                    {b.patientAge && (
-                                      <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#64748B', background: '#F1F5F9', padding: '1px 6px', borderRadius: 4 }}>
-                                        {b.patientAge} yrs{b.patientGender ? `, ${b.patientGender}` : ''}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div style={{ fontSize: '0.76rem', color: '#475569', marginTop: 3, display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                                    <span>📞 <strong>{b.patientPhone}</strong></span>
-                                    <span>📍 {b.area}</span>
-                                    <span style={{ color: '#0284C7', fontWeight: 600, fontFamily: 'monospace' }}>#{b.id}</span>
-                                  </div>
-                                </div>
-                                <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: '0.75rem' }}>
-                                  <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#059669' }}>
-                                    ₹{b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 800)}
-                                  </div>
-                                  <div style={{ fontSize: '0.7rem', color: '#64748B', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {b.serviceTitle}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem', marginBottom: '0.75rem' }}>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Patient Full Name</label>
-                    <input
-                      type="text"
-                      value={previewInvoice.patientName || ''}
-                      onChange={(e) => updateInvoiceCalculation({ patientName: e.target.value })}
-                      placeholder="Patient name"
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Contact Phone</label>
-                    <input
-                      type="tel"
-                      value={previewInvoice.patientPhone || ''}
-                      onChange={(e) => updateInvoiceCalculation({ patientPhone: e.target.value })}
-                      placeholder="+91 Phone"
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Attending Staff Override</label>
-                    <select
-                      value={previewInvoice.assignedNurseName || ''}
-                      onChange={(e) => updateInvoiceCalculation({ assignedNurseName: e.target.value })}
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 2.2rem 0.45rem 0.85rem', lineHeight: 'normal' }}
-                    >
-                      <option value="Assigned Fleet RN">Assigned Fleet RN (Default)</option>
-                      {nurses.map((n) => (
-                        <option key={n.id} value={n.name}>{n.name} ({n.serviceArea}) {n.certificateVerified ? '✓ Verified' : ''}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr 1fr 1fr', gap: '0.75rem' }}>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Hyderabad Zone / Area</label>
-                    <select
-                      value={previewInvoice.area || 'Banjara Hills'}
-                      onChange={(e) => updateInvoiceCalculation({ area: e.target.value })}
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 2.2rem 0.45rem 0.85rem', lineHeight: 'normal' }}
-                    >
-                      {HYDERABAD_AREAS.map((a) => (
-                        <option key={a} value={a}>{a}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Full Street Address</label>
-                    <input
-                      type="text"
-                      value={previewInvoice.fullAddress || ''}
-                      onChange={(e) => updateInvoiceCalculation({ fullAddress: e.target.value })}
-                      placeholder="House/flat, apartment, landmark"
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Payment Status</label>
-                    <select
-                      value={previewInvoice.paymentStatus}
-                      onChange={(e) => updateInvoiceCalculation({ paymentStatus: e.target.value as any })}
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 2.2rem 0.45rem 0.85rem', lineHeight: 'normal' }}
-                    >
-                      <option value="Paid">Paid</option>
-                      <option value="Pending">Pending</option>
-                      <option value="Refunded">Refunded</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Payment Mode</label>
-                    <select
-                      value={previewInvoice.paymentMode}
-                      onChange={(e) => updateInvoiceCalculation({ paymentMode: e.target.value as any })}
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 2.2rem 0.45rem 0.85rem', lineHeight: 'normal' }}
-                    >
-                      <option value="UPI / Online">UPI / Online</option>
-                      <option value="Cash on Visit">Cash on Visit</option>
-                      <option value="Corporate Direct">Corporate Direct</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 2: FLEXIBLE SERVICE SCHEDULE & LINE ITEMS (THE CORE MULTI-DATE & MULTI-SLOT GENERATOR) */}
-              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: '1.2rem 1.25rem', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem', borderBottom: '1px solid #F1F5F9', paddingBottom: '0.75rem' }}>
-                  <div>
-                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#1E293B', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                      <Calendar size={17} style={{ color: '#0284C7' }} />
-                      <span>Clinical Service Schedule & Invoice Rows</span>
-                      <span style={{ fontSize: '0.72rem', background: '#EFF6FF', color: '#0284C7', padding: '2px 8px', borderRadius: 9999, fontWeight: 800 }}>
-                        {previewInvoice.items?.length || 1} Entries
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '2px' }}>
-                      Add more dates or extra slots per day. Each entry dynamically generates a distinct line item on the invoice.
-                    </div>
-                  </div>
-
-                  {/* Top Action Buttons */}
-                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleAddItemRow()}
-                      className="btn btn-primary btn-sm"
-                      style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem', borderRadius: 8, gap: '0.35rem', fontWeight: 700 }}
-                    >
-                      <Plus size={14} />
-                      <span>Add Date & Slot Row</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (previewInvoice.items && previewInvoice.items.length > 0) {
-                          handleDuplicateItemWithNextSlot(previewInvoice.items.length - 1);
-                        } else {
-                          handleAddItemRow();
-                        }
-                      }}
-                      className="btn btn-outline btn-sm"
-                      style={{ fontSize: '0.76rem', padding: '0.35rem 0.75rem', borderRadius: 8, gap: '0.3rem', background: '#F8FAFC' }}
-                      title="Schedule an additional slot on the same date (e.g. Morning + Evening)"
-                    >
-                      <Clock size={13} />
-                      <span>+ Same Date (Next Slot)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (previewInvoice.items && previewInvoice.items.length > 0) {
-                          handleDuplicateItemWithNextDay(previewInvoice.items.length - 1);
-                        } else {
-                          handleAddItemRow();
-                        }
-                      }}
-                      className="btn btn-outline btn-sm"
-                      style={{ fontSize: '0.76rem', padding: '0.35rem 0.75rem', borderRadius: 8, gap: '0.3rem', background: '#F8FAFC' }}
-                      title="Schedule a visit for the next calendar day"
-                    >
-                      <Calendar size={13} />
-                      <span>+ Next Day (+1 Day)</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Table of Rows */}
-                <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden', marginBottom: '0.85rem' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
-                    <thead>
-                      <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 800, textAlign: 'left' }}>
-                        <th style={{ padding: '0.55rem 0.65rem', width: 34, textAlign: 'center' }}>#</th>
-                        <th style={{ padding: '0.55rem 0.65rem', minWidth: 200 }}>Procedure / Clinical Service</th>
-                        <th style={{ padding: '0.55rem 0.65rem', width: 145 }}>Service Date</th>
-                        <th style={{ padding: '0.55rem 0.65rem', width: 230 }}>Time Slot (M / A / E)</th>
-                        <th style={{ padding: '0.55rem 0.65rem', width: 70, textAlign: 'center' }}>Visits</th>
-                        <th style={{ padding: '0.55rem 0.65rem', width: 100, textAlign: 'right' }}>Rate (₹)</th>
-                        <th style={{ padding: '0.55rem 0.65rem', width: 100, textAlign: 'right' }}>Total (₹)</th>
-                        <th style={{ padding: '0.55rem 0.65rem', width: 85, textAlign: 'center' }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(previewInvoice.items && previewInvoice.items.length > 0 ? previewInvoice.items : [
-                        {
-                          id: 'item-1',
-                          description: previewInvoice.serviceTitle || services[0]?.title || 'Clinical Nursing Care',
-                          date: previewInvoice.serviceDate || new Date().toISOString().split('T')[0],
-                          slot: previewInvoice.timeSlot || '8:00 AM',
-                          rate: Number(previewInvoice.baseAmount) || 800,
-                          quantity: Number(previewInvoice.numberOfVisits) || 1,
-                          amount: (Number(previewInvoice.baseAmount) || 800) * (Number(previewInvoice.numberOfVisits) || 1)
-                        }
-                      ]).map((item, index) => {
-                        const standardSlots = [
-                          '8:00 AM',
-                          '2:00 PM',
-                          '8:00 PM'
-                        ];
-                        const isCustomSlot = !standardSlots.includes(item.slot);
-
-                        return (
-                          <tr key={item.id || index} style={{ borderBottom: '1px solid #F1F5F9', background: index % 2 === 1 ? '#FAFAFA' : '#FFFFFF' }}>
-                            {/* Row Index */}
-                            <td style={{ padding: '0.55rem 0.4rem', textAlign: 'center', fontWeight: 800, color: '#64748B' }}>
-                              <span style={{ width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#F1F5F9', borderRadius: '50%', fontSize: '0.72rem' }}>
-                                {index + 1}
-                              </span>
-                            </td>
-
-                            {/* Procedure / Clinical Service Description */}
-                            <td style={{ padding: '0.55rem 0.65rem' }}>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                                {/* Catalog Dropdown with Auto Price Match */}
-                                <select
-                                  value={services.some(s => s.title.toLowerCase().trim() === (item.description || '').toLowerCase().trim()) ? services.find(s => s.title.toLowerCase().trim() === (item.description || '').toLowerCase().trim())?.title : 'custom'}
-                                  onChange={(e) => {
-                                    const chosenTitle = e.target.value;
-                                    if (chosenTitle !== 'custom') {
-                                      const found = services.find(s => s.title === chosenTitle);
-                                      if (found) {
-                                        const price = Number(found.priceNumber || found.singleVisitPrice) || 800;
-                                        handleUpdateItemRow(index, {
-                                          description: found.title,
-                                          rate: price
-                                        });
-                                      }
-                                    }
-                                  }}
-                                  className="form-control"
-                                  style={{ minHeight: 36, height: 36, fontSize: '0.78rem', fontWeight: 700, borderColor: '#BAE6FD', background: '#F0F9FF', color: '#0369A1', padding: '0.35rem 2rem 0.35rem 0.65rem', lineHeight: 'normal' }}
-                                >
-                                  <option value="" disabled>-- Select Clinical Service / Procedure --</option>
-                                  {services.map((s) => (
-                                    <option key={s.id} value={s.title}>
-                                      {s.title} (₹{s.priceNumber || s.singleVisitPrice})
-                                    </option>
-                                  ))}
-                                  <option value="custom">✏️ Custom / Manual Procedure Entry</option>
-                                </select>
-
-                                {/* Editable Description Text Input */}
-                                <input
-                                  type="text"
-                                  value={item.description}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    const matchingSrv = services.find(s => s.title.toLowerCase().trim() === val.toLowerCase().trim());
-                                    if (matchingSrv) {
-                                      handleUpdateItemRow(index, {
-                                        description: val,
-                                        rate: Number(matchingSrv.priceNumber || matchingSrv.singleVisitPrice) || item.rate
-                                      });
-                                    } else {
-                                      handleUpdateItemRow(index, { description: val });
-                                    }
-                                  }}
-                                  className="form-control"
-                                  style={{ height: 30, fontSize: '0.78rem', fontWeight: 600 }}
-                                  placeholder="Type or customize procedure title..."
-                                />
-                              </div>
-                            </td>
-
-                            {/* Service Date */}
-                            <td style={{ padding: '0.55rem 0.65rem' }}>
-                              <input
-                                type="date"
-                                value={item.date}
-                                onChange={(e) => handleUpdateItemRow(index, { date: e.target.value })}
-                                className="form-control"
-                                style={{ height: 32, fontSize: '0.76rem', background: '#FFFFFF' }}
-                              />
-                            </td>
-
-                            {/* Time Slot Buttons: M (Morning), A (Afternoon), E (Evening) */}
-                            <td style={{ padding: '0.55rem 0.65rem' }}>
-                              {(() => {
-                                const activeSlots = parseActiveItemSlots(item.slot);
-                                const isM = activeSlots.includes('M');
-                                const isA = activeSlots.includes('A');
-                                const isE = activeSlots.includes('E');
-
-                                return (
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                    <div style={{ display: 'flex', gap: '4px' }}>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleToggleItemSlot(index, 'M')}
-                                        style={{
-                                          flex: 1,
-                                          padding: '4px 3px',
-                                          borderRadius: 6,
-                                          background: isM ? '#0284C7' : '#F8FAFC',
-                                          color: isM ? '#FFFFFF' : '#475569',
-                                          border: `1.5px solid ${isM ? '#0284C7' : '#CBD5E1'}`,
-                                          cursor: 'pointer',
-                                          display: 'flex',
-                                          flexDirection: 'column',
-                                          alignItems: 'center',
-                                          lineHeight: 1.15,
-                                          boxShadow: isM ? '0 2px 4px rgba(2,132,199,0.25)' : 'none',
-                                          transition: 'all 0.15s ease'
-                                        }}
-                                        title="Morning Slot (8:00 AM)"
-                                      >
-                                        <span style={{ fontSize: '0.82rem', fontWeight: 900 }}>M</span>
-                                        <span style={{ fontSize: '0.62rem', fontWeight: 700, opacity: isM ? 1 : 0.85 }}>Morning</span>
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        onClick={() => handleToggleItemSlot(index, 'A')}
-                                        style={{
-                                          flex: 1,
-                                          padding: '4px 3px',
-                                          borderRadius: 6,
-                                          background: isA ? '#D97706' : '#F8FAFC',
-                                          color: isA ? '#FFFFFF' : '#475569',
-                                          border: `1.5px solid ${isA ? '#D97706' : '#CBD5E1'}`,
-                                          cursor: 'pointer',
-                                          display: 'flex',
-                                          flexDirection: 'column',
-                                          alignItems: 'center',
-                                          lineHeight: 1.15,
-                                          boxShadow: isA ? '0 2px 4px rgba(217,119,6,0.25)' : 'none',
-                                          transition: 'all 0.15s ease'
-                                        }}
-                                        title="Afternoon Slot (2:00 PM)"
-                                      >
-                                        <span style={{ fontSize: '0.82rem', fontWeight: 900 }}>A</span>
-                                        <span style={{ fontSize: '0.62rem', fontWeight: 700, opacity: isA ? 1 : 0.85 }}>Afternoon</span>
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        onClick={() => handleToggleItemSlot(index, 'E')}
-                                        style={{
-                                          flex: 1,
-                                          padding: '4px 3px',
-                                          borderRadius: 6,
-                                          background: isE ? '#4F46E5' : '#F8FAFC',
-                                          color: isE ? '#FFFFFF' : '#475569',
-                                          border: `1.5px solid ${isE ? '#4F46E5' : '#CBD5E1'}`,
-                                          cursor: 'pointer',
-                                          display: 'flex',
-                                          flexDirection: 'column',
-                                          alignItems: 'center',
-                                          lineHeight: 1.15,
-                                          boxShadow: isE ? '0 2px 4px rgba(79,70,229,0.25)' : 'none',
-                                          transition: 'all 0.15s ease'
-                                        }}
-                                        title="Evening Slot (8:00 PM)"
-                                      >
-                                        <span style={{ fontSize: '0.82rem', fontWeight: 900 }}>E</span>
-                                        <span style={{ fontSize: '0.62rem', fontWeight: 700, opacity: isE ? 1 : 0.85 }}>Evening</span>
-                                      </button>
-                                    </div>
-
-                                    <div style={{ fontSize: '0.72rem', color: '#0F172A', fontWeight: 800, textAlign: 'center', letterSpacing: '2px' }}>
-                                      {activeSlots.join(' ')}
-                                    </div>
-                                  </div>
-                                );
-                              })()}
-                            </td>
-
-                            {/* Visits / Quantity */}
-                            <td style={{ padding: '0.55rem 0.65rem', textAlign: 'center' }}>
-                              <input
-                                type="number"
-                                min="1"
-                                max="30"
-                                value={item.quantity || 1}
-                                onChange={(e) => handleUpdateItemRow(index, { quantity: Math.max(1, parseInt(e.target.value) || 1) })}
-                                className="form-control"
-                                style={{ height: 32, fontSize: '0.78rem', textAlign: 'center', padding: '0 4px' }}
-                              />
-                            </td>
-
-                            {/* Rate per Visit (₹) */}
-                            <td style={{ padding: '0.55rem 0.65rem', textAlign: 'right' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '2px', justifyContent: 'flex-end' }}>
-                                <span style={{ fontSize: '0.78rem', color: '#64748B', fontWeight: 700 }}>₹</span>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="50"
-                                  value={item.rate === 0 ? '' : item.rate}
-                                  placeholder="0"
-                                  onChange={(e) => {
-                                    const val = e.target.value === '' ? 0 : Number(e.target.value);
-                                    handleUpdateItemRow(index, { rate: isNaN(val) ? 0 : val });
-                                  }}
-                                  className="form-control"
-                                  style={{ height: 32, width: 85, fontSize: '0.8rem', textAlign: 'right', padding: '0 6px', fontWeight: 800, background: '#FFFFFF' }}
-                                />
-                              </div>
-                            </td>
-
-                            {/* Row Total (₹) */}
-                            <td style={{ padding: '0.55rem 0.65rem', textAlign: 'right', fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap' }}>
-                              ₹{item.amount || (item.rate * (item.quantity || 1))}
-                            </td>
-
-                            {/* Actions */}
-                            <td style={{ padding: '0.55rem 0.65rem', textAlign: 'center' }}>
-                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDuplicateItemWithNextSlot(index)}
-                                  title="Duplicate on same date (next slot)"
-                                  style={{ width: 26, height: 26, borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                                >
-                                  <Clock size={12} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDuplicateItemWithNextDay(index)}
-                                  title="Duplicate to next day (+1 day)"
-                                  style={{ width: 26, height: 26, borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                                >
-                                  <Calendar size={12} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveItemRow(index)}
-                                  disabled={!previewInvoice.items || previewInvoice.items.length <= 1}
-                                  title={(!previewInvoice.items || previewInvoice.items.length <= 1) ? 'Cannot delete only row' : 'Delete this row'}
+                              isInvoicePreviewModalOpen && previewInvoice && (
+                                <div
+                                  className="modal-overlay"
+                                  data-lenis-prevent="true"
+                                  onClick={() => setIsInvoicePreviewModalOpen(false)}
                                   style={{
-                                    width: 26,
-                                    height: 26,
-                                    borderRadius: 6,
-                                    border: '1px solid #FECACA',
-                                    background: (!previewInvoice.items || previewInvoice.items.length <= 1) ? '#F1F5F9' : '#FEF2F2',
-                                    color: (!previewInvoice.items || previewInvoice.items.length <= 1) ? '#94A3B8' : '#EF4444',
+                                    position: 'fixed',
+                                    inset: 0,
+                                    zIndex: 999999,
+                                    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+                                    backdropFilter: 'blur(8px)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    cursor: (!previewInvoice.items || previewInvoice.items.length <= 1) ? 'not-allowed' : 'pointer'
+                                    padding: '1rem',
+                                    overflowY: 'auto'
                                   }}
                                 >
-                                  <Trash2 size={12} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                                  <div
+                                    className="modal-box"
+                                    data-lenis-prevent="true"
+                                    onClick={(e) => e.stopPropagation()}
+                                    onWheel={(e) => e.stopPropagation()}
+                                    style={{
+                                      maxWidth: 1080,
+                                      width: '100%',
+                                      borderRadius: 20,
+                                      pointerEvents: 'auto',
+                                      maxHeight: '94vh',
+                                      height: '94vh',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      boxShadow: '0 30px 80px -15px rgba(2, 12, 27, 0.55)',
+                                      overflow: 'hidden',
+                                      background: '#FFFFFF',
+                                      border: '1px solid #CBD5E1'
+                                    }}
+                                  >
+                                    {/* 1. Fixed Header */}
+                                    <div className="modal-header" style={{ padding: '0.9rem 1.4rem', background: '#FAFAFA', borderBottom: '1px solid var(--neutral-200)', flexShrink: 0 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                        <div style={{ width: 40, height: 40, borderRadius: 12, background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                          <Receipt size={22} />
+                                        </div>
+                                        <div>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                            <h3 style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--primary-navy-950)', margin: 0 }}>
+                                              Flexible Custom Invoice Generator
+                                            </h3>
+                                            <span style={{ fontSize: '0.75rem', fontWeight: 800, padding: '2px 9px', borderRadius: 9999, background: '#ECFDF5', color: '#059669', border: '1px solid #A7F3D0' }}>
+                                              Payable: ₹{previewInvoice.totalAmount}
+                                            </span>
+                                            <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '2px 9px', borderRadius: 9999, background: '#EFF6FF', color: '#0284C7', border: '1px solid #BFDBFE' }}>
+                                              {previewInvoice.items?.length || 1} Service Slot{(previewInvoice.items?.length || 1) > 1 ? 's' : ''}
+                                            </span>
+                                          </div>
+                                          <div style={{ fontSize: '0.74rem', color: 'var(--neutral-500)', marginTop: '2px' }}>
+                                            Invoice #{previewInvoice.invoiceNumber} • Add multiple dates, slots, custom line items & discounts
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setIsInvoicePreviewModalOpen(false)}
+                                        className="modal-close-btn"
+                                        style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                                        title="Close"
+                                      >
+                                        <X size={18} />
+                                      </button>
+                                    </div>
 
-                {/* Quick Package Helpers */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', background: '#F8FAFC', padding: '0.65rem 0.85rem', borderRadius: 8, border: '1px dashed #CBD5E1' }}>
-                  <div style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 600 }}>
-                    ⚡ Quick Add Presets:
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const today = new Date().toISOString().split('T')[0];
-                        handleAddItemRow(today, '8:00 AM');
-                        handleAddItemRow(today, '8:00 PM');
-                      }}
-                      style={{ border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#0284C7', padding: '3px 8px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      + 8:00 AM & 8:00 PM (2 visits)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const today = new Date().toISOString().split('T')[0];
-                        handleAddItemRow(today, '8:00 AM');
-                        handleAddItemRow(today, '2:00 PM');
-                        handleAddItemRow(today, '8:00 PM');
-                      }}
-                      style={{ border: '1px solid #FED7AA', background: '#FFF7ED', color: '#C2410C', padding: '3px 8px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      + All 3 Slots (8am, 2pm, 8pm)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const baseD = new Date();
-                        for (let i = 1; i <= 3; i++) {
-                          const d = new Date(baseD);
-                          d.setDate(d.getDate() + i);
-                          handleAddItemRow(d.toISOString().split('T')[0], '8:00 AM', 'Wound Dressing & Vitals Check', 650);
-                        }
-                      }}
-                      style={{ border: '1px solid #A7F3D0', background: '#ECFDF5', color: '#059669', padding: '3px 8px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      + 3-Day Plan (8:00 AM)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const baseD = new Date();
-                        for (let i = 1; i <= 7; i++) {
-                          const d = new Date(baseD);
-                          d.setDate(d.getDate() + i);
-                          handleAddItemRow(d.toISOString().split('T')[0], '8:00 AM', 'Post-Surgical Nursing Care', 800);
-                        }
-                      }}
-                      style={{ border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#334155', padding: '3px 8px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      + 7-Day Care (8:00 AM)
-                    </button>
-                  </div>
-                </div>
-              </div>
+                                    {/* 2. Source Selector & Tab Switcher Bar */}
+                                    <div style={{ padding: '0.75rem 1.4rem', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', flexShrink: 0 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 280, position: 'relative' }}>
+                                        <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--primary-navy-950)', whiteSpace: 'nowrap' }}>Order Source:</span>
+                                        <select
+                                          className="form-control"
+                                          style={{ height: 34, fontSize: '0.8rem', fontWeight: 600, background: '#FFFFFF', flex: 1 }}
+                                          value={previewInvoice.bookingId}
+                                          onChange={(e) => {
+                                            const selectedId = e.target.value;
+                                            if (selectedId === 'custom') {
+                                              handleResetToBlankInvoice();
+                                            } else {
+                                              const found = bookings.find((b) => b.id === selectedId);
+                                              if (found) {
+                                                handleSelectExistingPatientBooking(found);
+                                              }
+                                            }
+                                          }}
+                                        >
+                                          <option value="custom">✏️ Custom / Manual Invoice (Blank Template)</option>
+                                          <optgroup label={`Active Patient Bookings (${bookings.length})`}>
+                                            {bookings.map((b) => (
+                                              <option key={b.id} value={b.id}>
+                                                #{b.id} — {cleanPatientNameOnly(b.patientName)} ({b.serviceTitle}) • ₹{b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 0)} • {b.area}
+                                              </option>
+                                            ))}
+                                          </optgroup>
+                                        </select>
+                                        <button
+                                          type="button"
+                                          onClick={handleResetToBlankInvoice}
+                                          style={{
+                                            height: 34,
+                                            padding: '0 0.75rem',
+                                            fontSize: '0.75rem',
+                                            fontWeight: 700,
+                                            borderRadius: 8,
+                                            border: '1px solid #CBD5E1',
+                                            background: (previewInvoice.bookingId && previewInvoice.bookingId.startsWith('CUSTOM-')) ? '#EFF6FF' : '#FFFFFF',
+                                            color: (previewInvoice.bookingId && previewInvoice.bookingId.startsWith('CUSTOM-')) ? '#0284C7' : '#475569',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '0.3rem',
+                                            whiteSpace: 'nowrap'
+                                          }}
+                                          title="Create new blank invoice"
+                                        >
+                                          <Plus size={13} />
+                                          <span>Blank</span>
+                                        </button>
+                                      </div>
 
-              {/* Card 3: Fee Adjustments, Night Surcharge & Grand Total Summary */}
-              <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: '1.1rem 1.25rem', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <DollarSign size={15} style={{ color: '#0284C7' }} />
-                  <span>Adjustments, Concessions & Final Total</span>
-                </div>
+                                      {/* View Switcher Pills */}
+                                      <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '3px', borderRadius: 10, gap: '2px' }}>
+                                        <button
+                                          type="button"
+                                          onClick={() => setInvoiceModalTab('edit')}
+                                          style={{
+                                            padding: '0.4rem 0.95rem',
+                                            fontSize: '0.78rem',
+                                            fontWeight: 700,
+                                            borderRadius: 8,
+                                            border: 'none',
+                                            cursor: 'pointer',
+                                            background: invoiceModalTab === 'edit' ? '#FFFFFF' : 'transparent',
+                                            color: invoiceModalTab === 'edit' ? '#0F172A' : '#64748B',
+                                            boxShadow: invoiceModalTab === 'edit' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '0.35rem'
+                                          }}
+                                        >
+                                          <Edit2 size={13} />
+                                          <span>Customize & Schedules ({previewInvoice.items?.length || 1})</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setInvoiceModalTab('preview')}
+                                          style={{
+                                            padding: '0.4rem 0.95rem',
+                                            fontSize: '0.78rem',
+                                            fontWeight: 700,
+                                            borderRadius: 8,
+                                            border: 'none',
+                                            cursor: 'pointer',
+                                            background: invoiceModalTab === 'preview' ? '#FFFFFF' : 'transparent',
+                                            color: invoiceModalTab === 'preview' ? '#0F172A' : '#64748B',
+                                            boxShadow: invoiceModalTab === 'preview' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '0.35rem'
+                                          }}
+                                        >
+                                          <Eye size={13} />
+                                          <span>Bill Preview (₹{previewInvoice.totalAmount})</span>
+                                        </button>
+                                      </div>
+                                    </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem', marginBottom: '0.85rem' }}>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Night Emergency Surcharge (₹)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="50"
-                      value={previewInvoice.nightSurcharge || 0}
-                      onChange={(e) => updateInvoiceCalculation({ nightSurcharge: Number(e.target.value) || 0 })}
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
-                      placeholder="e.g. 200 for late night"
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Discount / Coupon Concession (₹)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="50"
-                      value={previewInvoice.discountRupees || 0}
-                      onChange={(e) => updateInvoiceCalculation({ discountRupees: Number(e.target.value) || 0 })}
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
-                      placeholder="e.g. 150 discount"
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Invoice Remarks / Clinical Notes</label>
-                    <input
-                      type="text"
-                      value={previewInvoice.notes || ''}
-                      onChange={(e) => updateInvoiceCalculation({ notes: e.target.value })}
-                      className="form-control"
-                      style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
-                      placeholder="e.g. Includes aseptic sterile consumable kit"
-                    />
-                  </div>
-                </div>
+                                    {/* 3. Fully Scrollable Content Body */}
+                                    <div
+                                      data-lenis-prevent="true"
+                                      onWheel={(e) => e.stopPropagation()}
+                                      style={{
+                                        flex: '1 1 0%',
+                                        minHeight: 0,
+                                        overflowY: 'auto',
+                                        padding: '1.25rem 1.4rem',
+                                        WebkitOverflowScrolling: 'touch',
+                                        overscrollBehavior: 'contain',
+                                        background: '#F8FAFC'
+                                      }}
+                                    >
+                                      {invoiceModalTab === 'edit' ? (
+                                        /* EDIT PARAMETERS & MULTI-ROW BUILDER VIEW */
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+                                          {/* Card 1: Patient & Location & Staff Overview */}
+                                          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: '1.1rem 1.25rem', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                                            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                              <User size={15} style={{ color: '#0284C7' }} />
+                                              <span>Patient & Attending Staff Details</span>
+                                            </div>
 
-                {/* Live Financial Breakdown Card */}
-                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '0.85rem 1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                  <div>
-                    <div style={{ fontSize: '0.82rem', color: '#475569' }}>
-                      <strong>{previewInvoice.items?.reduce((s, it) => s + (Number(it.quantity) || 1), 0) || previewInvoice.numberOfVisits || 1} Total Visits</strong> across{' '}
-                      <strong>{new Set((previewInvoice.items || []).map((i) => i.date)).size || 1} Distinct Date{(new Set((previewInvoice.items || []).map((i) => i.date)).size || 1) > 1 ? 's' : ''}</strong>
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#64748B', marginTop: '2px' }}>
-                      Rows Subtotal: ₹{previewInvoice.items?.reduce((s, it) => s + (Number(it.amount) || 0), 0) || previewInvoice.baseAmount}
-                      {Boolean(previewInvoice.nightSurcharge && previewInvoice.nightSurcharge > 0) && ` + ₹${previewInvoice.nightSurcharge} night`}
-                      {Boolean(previewInvoice.discountRupees && previewInvoice.discountRupees > 0) && ` - ₹${previewInvoice.discountRupees} discount`}
-                    </div>
-                  </div>
+                                            {/* Dedicated Search Field for Existing Patients */}
+                                            <div style={{ marginBottom: '1rem', background: '#F0F9FF', border: '1px solid #BAE6FD', borderRadius: 12, padding: '0.85rem 1rem', position: 'relative' }}>
+                                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexWrap: 'wrap', gap: '0.35rem' }}>
+                                                <label style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0369A1', display: 'flex', alignItems: 'center', gap: '0.35rem', margin: 0 }}>
+                                                  <Search size={14} style={{ color: '#0284C7' }} />
+                                                  <span>Search Existing Patients</span>
+                                                  <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#0284C7', background: '#E0F2FE', padding: '1px 6px', borderRadius: 4 }}>
+                                                    Autofill Name, Phone, Area & History
+                                                  </span>
+                                                </label>
+                                                {previewInvoice.bookingId && !previewInvoice.bookingId.startsWith('CUSTOM-') && (
+                                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                    <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 700, background: '#DCFCE7', padding: '2px 8px', borderRadius: 6, border: '1px solid #86EFAC' }}>
+                                                      ✓ Linked to Booking #{previewInvoice.bookingId}
+                                                    </span>
+                                                    <button
+                                                      type="button"
+                                                      onClick={handleResetToBlankInvoice}
+                                                      style={{ fontSize: '0.7rem', color: '#64748B', background: '#FFFFFF', border: '1px solid #CBD5E1', padding: '2px 7px', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
+                                                    >
+                                                      Clear
+                                                    </button>
+                                                  </div>
+                                                )}
+                                              </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Total Amount Payable</div>
-                      <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#059669', background: '#ECFDF5', padding: '2px 10px', borderRadius: 8, border: '1px solid #A7F3D0' }}>
-                        ₹{previewInvoice.totalAmount}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setInvoiceModalTab('preview')}
-                      className="btn btn-outline btn-sm"
-                      style={{ fontSize: '0.78rem', padding: '0.4rem 0.85rem', borderRadius: 8, gap: '0.35rem', fontWeight: 700 }}
-                    >
-                      <Eye size={13} />
-                      <span>Preview Bill →</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            /* OFFICIAL BILL PREVIEW VIEW (TAX INVOICE PAPER) */
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  onClick={() => setInvoiceModalTab('edit')}
-                  className="btn btn-outline btn-sm"
-                  style={{ borderRadius: 8, fontSize: '0.78rem', gap: '0.35rem', fontWeight: 700 }}
-                >
-                  <Edit2 size={13} />
-                  <span>← Back to Customize Fields & Dates</span>
-                </button>
-                <span style={{ fontSize: '0.74rem', color: '#64748B' }}>
-                  Official printable format with Xpress Nurse credentials • Ready to Print & Download
-                </span>
-              </div>
+                                              <div style={{ position: 'relative' }}>
+                                                <input
+                                                  type="text"
+                                                  value={customInvoicePatientSearch}
+                                                  onChange={(e) => {
+                                                    setCustomInvoicePatientSearch(e.target.value);
+                                                    setIsPatientSearchDropdownOpen(true);
+                                                  }}
+                                                  onFocus={() => setIsPatientSearchDropdownOpen(true)}
+                                                  onBlur={() => setTimeout(() => setIsPatientSearchDropdownOpen(false), 250)}
+                                                  placeholder="Search patient by full name, phone number, booking ref (#BK-...), or area..."
+                                                  className="form-control"
+                                                  style={{
+                                                    minHeight: 40,
+                                                    height: 40,
+                                                    fontSize: '0.86rem',
+                                                    fontWeight: 500,
+                                                    paddingLeft: '2.3rem',
+                                                    paddingRight: '2rem',
+                                                    background: '#FFFFFF',
+                                                    borderColor: isPatientSearchDropdownOpen ? '#0284C7' : '#BAE6FD',
+                                                    boxShadow: isPatientSearchDropdownOpen ? '0 0 0 3px rgba(2, 132, 199, 0.15)' : 'none'
+                                                  }}
+                                                />
+                                                <Search size={15} style={{ position: 'absolute', left: 11, top: 12, color: '#0284C7', pointerEvents: 'none' }} />
+                                                {customInvoicePatientSearch && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setCustomInvoicePatientSearch('');
+                                                      setIsPatientSearchDropdownOpen(false);
+                                                    }}
+                                                    style={{ position: 'absolute', right: 9, top: 11, background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8' }}
+                                                    title="Clear search"
+                                                  >
+                                                    <X size={15} />
+                                                  </button>
+                                                )}
 
-              {/* Clean Printable Invoice Card */}
-              <div style={{ padding: '2rem', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 16, boxShadow: '0 4px 15px rgba(0,0,0,0.05)' }}>
-                {/* Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid #0A192F', paddingBottom: '1.25rem', marginBottom: '1.5rem' }}>
-                  <div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0A192F', letterSpacing: '-0.5px' }}>Xpress Nurse</div>
-                    <div style={{ fontSize: '0.82rem', color: '#0284C7', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', marginTop: '2px' }}>
-                      24/7 Clinical Home Care Hyderabad
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '4px' }}>
-                      NABH Standards Compliant • Registered Clinical Fleet
-                    </div>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0A192F', letterSpacing: '0.02em' }}>INVOICE</div>
-                    <div style={{ fontSize: '0.88rem', color: '#0284C7', fontWeight: 800, margin: '2px 0' }}>{previewInvoice.invoiceNumber}</div>
-                    <div style={{ fontSize: '0.76rem', color: '#64748B' }}>Date: {previewInvoice.invoiceDate}</div>
-                    <div style={{ marginTop: '6px' }}>
-                      <span style={{
-                        display: 'inline-block',
-                        padding: '3px 10px',
-                        borderRadius: 9999,
-                        fontSize: '0.72rem',
-                        fontWeight: 800,
-                        textTransform: 'uppercase',
-                        background: previewInvoice.paymentStatus === 'Paid' ? '#ECFDF5' : '#FFFBEB',
-                        color: previewInvoice.paymentStatus === 'Paid' ? '#059669' : '#D97706',
-                        border: `1px solid ${previewInvoice.paymentStatus === 'Paid' ? '#A7F3D0' : '#FDE68A'}`
-                      }}>
-                        {previewInvoice.paymentStatus}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                                                {/* Search Results Dropdown */}
+                                                {isPatientSearchDropdownOpen && (
+                                                  <div style={{
+                                                    position: 'absolute',
+                                                    top: '100%',
+                                                    left: 0,
+                                                    right: 0,
+                                                    marginTop: 5,
+                                                    background: '#FFFFFF',
+                                                    borderRadius: 12,
+                                                    boxShadow: '0 12px 30px -4px rgba(0,0,0,0.18), 0 4px 8px -2px rgba(0,0,0,0.08)',
+                                                    border: '1px solid #CBD5E1',
+                                                    maxHeight: 280,
+                                                    overflowY: 'auto',
+                                                    zIndex: 150
+                                                  }}>
+                                                    {searchedExistingPatients.length === 0 ? (
+                                                      <div style={{ padding: '1rem', fontSize: '0.82rem', color: '#64748B', textAlign: 'center' }}>
+                                                        No existing patient matching "{customInvoicePatientSearch}". You can enter custom details below.
+                                                      </div>
+                                                    ) : (
+                                                      <div>
+                                                        <div style={{ padding: '0.5rem 0.95rem', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', fontSize: '0.7rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                          <span>{customInvoicePatientSearch.trim() ? `Found ${searchedExistingPatients.length} Matching Patient${searchedExistingPatients.length > 1 ? 's' : ''}` : `Recent Patients (${searchedExistingPatients.length})`}</span>
+                                                          <span style={{ fontSize: '0.67rem', color: '#0284C7', fontWeight: 700 }}>Click to autofill invoice</span>
+                                                        </div>
+                                                        {searchedExistingPatients.map((b) => (
+                                                          <div
+                                                            key={b.id}
+                                                            onMouseDown={(e) => {
+                                                              e.preventDefault();
+                                                              handleSelectExistingPatientBooking(b);
+                                                            }}
+                                                            style={{
+                                                              padding: '0.7rem 0.95rem',
+                                                              borderBottom: '1px solid #F1F5F9',
+                                                              cursor: 'pointer',
+                                                              display: 'flex',
+                                                              justifyContent: 'space-between',
+                                                              alignItems: 'center',
+                                                              transition: 'background 0.15s ease'
+                                                            }}
+                                                            onMouseEnter={(e) => (e.currentTarget.style.background = '#F0F9FF')}
+                                                            onMouseLeave={(e) => (e.currentTarget.style.background = '#FFFFFF')}
+                                                          >
+                                                            <div>
+                                                              <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                                <span>{cleanPatientNameOnly(b.patientName)}</span>
+                                                                {b.patientAge && (
+                                                                  <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#64748B', background: '#F1F5F9', padding: '1px 6px', borderRadius: 4 }}>
+                                                                    {b.patientAge} yrs{b.patientGender ? `, ${b.patientGender}` : ''}
+                                                                  </span>
+                                                                )}
+                                                              </div>
+                                                              <div style={{ fontSize: '0.76rem', color: '#475569', marginTop: 3, display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                                                                <span>📞 <strong>{b.patientPhone}</strong></span>
+                                                                <span>📍 {b.area}</span>
+                                                                <span style={{ color: '#0284C7', fontWeight: 600, fontFamily: 'monospace' }}>#{b.id}</span>
+                                                              </div>
+                                                            </div>
+                                                            <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: '0.75rem' }}>
+                                                              <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#059669' }}>
+                                                                ₹{b.finalFee !== undefined ? b.finalFee : (b.estimatedFee || 0)}
+                                                              </div>
+                                                              <div style={{ fontSize: '0.7rem', color: '#64748B', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                {b.serviceTitle}
+                                                              </div>
+                                                            </div>
+                                                          </div>
+                                                        ))}
+                                                      </div>
+                                                    )}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            </div>
 
-                {/* Info Grid */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', marginBottom: '1.5rem', background: '#F8FAFC', padding: '1.2rem', borderRadius: 12, border: '1px solid #E2E8F0' }}>
-                  <div>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', marginBottom: '6px' }}>BILLED TO (PATIENT)</div>
-                    <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#0F172A' }}>
-                      {cleanPatientNameOnly(previewInvoice.patientName) || previewInvoice.patientName}
-                      {(() => {
-                        const details: string[] = [];
-                        if (previewInvoice.patientGender && previewInvoice.patientGender !== 'Patient') details.push(previewInvoice.patientGender);
-                        if (previewInvoice.patientAge) details.push(`${previewInvoice.patientAge} Yrs`);
-                        return details.length > 0 ? ` (${details.join(', ')})` : '';
-                      })()}
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '2px' }}>Phone: {previewInvoice.patientPhone}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '2px' }}>Address: {previewInvoice.fullAddress}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#0284C7', fontWeight: 700, marginTop: '2px' }}>Zone: {previewInvoice.area}, Hyderabad</div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', marginBottom: '6px' }}>SERVICE & DISPATCH DETAILS</div>
-                    <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#0F172A' }}>{previewInvoice.assignedNurseName}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '2px' }}>Booking Ref: <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{previewInvoice.bookingId}</span></div>
-                    <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '2px' }}>Payment Mode: {previewInvoice.paymentMode}</div>
-                    <div style={{ fontSize: '0.76rem', color: '#64748B', marginTop: '2px' }}>Supervision: Xpress Nurse Medical Command Center</div>
-                  </div>
-                </div>
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem', marginBottom: '0.75rem' }}>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Patient Full Name</label>
+                                                <input
+                                                  type="text"
+                                                  value={previewInvoice.patientName || ''}
+                                                  onChange={(e) => updateInvoiceCalculation({ patientName: e.target.value })}
+                                                  placeholder="Patient name"
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
+                                                />
+                                              </div>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Contact Phone</label>
+                                                <input
+                                                  type="tel"
+                                                  value={previewInvoice.patientPhone || ''}
+                                                  onChange={(e) => updateInvoiceCalculation({ patientPhone: e.target.value })}
+                                                  placeholder="+91 Phone"
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
+                                                />
+                                              </div>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Patient Age <span style={{ fontWeight: 500 }}>(optional)</span></label>
+                                                <input
+                                                  type="number"
+                                                  min="1"
+                                                  max="120"
+                                                  value={previewInvoice.patientAge ?? ''}
+                                                  onChange={(e) => updateInvoiceCalculation({ patientAge: e.target.value ? Number(e.target.value) : undefined })}
+                                                  placeholder="Age in years"
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
+                                                />
+                                              </div>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Patient Gender <span style={{ fontWeight: 500 }}>(optional)</span></label>
+                                                <select
+                                                  value={previewInvoice.patientGender || ''}
+                                                  onChange={(e) => updateInvoiceCalculation({ patientGender: e.target.value || undefined })}
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 2.2rem 0.45rem 0.85rem', lineHeight: 'normal' }}
+                                                >
+                                                  <option value="">Not specified</option>
+                                                  <option value="Female">Female</option>
+                                                  <option value="Male">Male</option>
+                                                  <option value="Other">Other</option>
+                                                </select>
+                                              </div>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Attending Staff Override</label>
+                                                <select
+                                                  value={previewInvoice.assignedNurseName || ''}
+                                                  onChange={(e) => updateInvoiceCalculation({ assignedNurseName: e.target.value })}
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 2.2rem 0.45rem 0.85rem', lineHeight: 'normal' }}
+                                                >
+                                                  <option value="">Unassigned</option>
+                                                  {nurses.map((n) => (
+                                                    <option key={n.id} value={n.name}>{n.name} ({n.serviceArea}) {n.certificateVerified ? '✓ Verified' : ''}</option>
+                                                  ))}
+                                                </select>
+                                              </div>
+                                            </div>
 
-                {/* Multi-Row Invoice Table */}
-                <div className="table-responsive" style={{ marginBottom: '1.25rem', border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden' }}>
-                  <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
-                    <thead>
-                      <tr style={{ background: '#F1F5F9', borderBottom: '2px solid #CBD5E1', color: '#334155', fontWeight: 800 }}>
-                        <th style={{ width: 45, textAlign: 'center', padding: '0.65rem 0.6rem' }}>#</th>
-                        <th style={{ padding: '0.65rem 0.8rem' }}>Procedure / Clinical Service</th>
-                        <th style={{ padding: '0.65rem 0.8rem', width: 120 }}>Date</th>
-                        <th style={{ padding: '0.65rem 0.8rem', width: 90, textAlign: 'center' }}>Slot</th>
-                        <th style={{ padding: '0.65rem 0.8rem', width: 90, textAlign: 'right' }}>Rate (₹)</th>
-                        <th style={{ padding: '0.65rem 0.6rem', width: 65, textAlign: 'center' }}>Visits</th>
-                        <th style={{ padding: '0.65rem 0.8rem', width: 110, textAlign: 'right' }}>Amount (₹)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(previewInvoice.items && previewInvoice.items.length > 0 ? previewInvoice.items : [
-                        {
-                          id: '1',
-                          description: previewInvoice.serviceTitle || 'Clinical Nursing Care',
-                          date: previewInvoice.serviceDate || '-',
-                          slot: previewInvoice.timeSlot || 'M',
-                          rate: previewInvoice.baseAmount,
-                          quantity: previewInvoice.numberOfVisits || 1,
-                          amount: previewInvoice.baseAmount * (previewInvoice.numberOfVisits || 1)
-                        }
-                      ]).map((it, idx) => (
-                        <tr key={it.id || idx} style={{ borderBottom: '1px solid #E2E8F0', background: idx % 2 === 1 ? '#FAFAFA' : '#FFFFFF' }}>
-                          <td style={{ textAlign: 'center', fontWeight: 700, color: '#64748B', padding: '0.65rem 0.6rem' }}>{idx + 1}</td>
-                          <td style={{ padding: '0.65rem 0.8rem' }}>
-                            <strong style={{ color: '#0F172A' }}>{it.description}</strong>
-                          </td>
-                          <td style={{ padding: '0.65rem 0.8rem', whiteSpace: 'nowrap' }}>{it.date || '-'}</td>
-                          <td style={{ padding: '0.65rem 0.8rem', textAlign: 'center', fontWeight: 800, color: '#0F172A', letterSpacing: '2px' }}>{formatSlotForBill(it.slot)}</td>
-                          <td style={{ textAlign: 'right', padding: '0.65rem 0.8rem', color: '#475569' }}>₹{it.rate}</td>
-                          <td style={{ textAlign: 'center', fontWeight: 700, padding: '0.65rem 0.6rem' }}>{it.quantity || 1}</td>
-                          <td style={{ textAlign: 'right', fontWeight: 800, padding: '0.65rem 0.8rem', color: '#0F172A' }}>₹{it.amount}</td>
-                        </tr>
-                      ))}
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr 1fr 1fr', gap: '0.75rem' }}>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Hyderabad Zone / Area</label>
+                                                <select
+                                                  value={previewInvoice.area || ''}
+                                                  onChange={(e) => updateInvoiceCalculation({ area: e.target.value })}
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 2.2rem 0.45rem 0.85rem', lineHeight: 'normal' }}
+                                                >
+                                                  <option value="">Select area</option>
+                                                  {HYDERABAD_AREAS.map((a) => (
+                                                    <option key={a} value={a}>{a}</option>
+                                                  ))}
+                                                </select>
+                                              </div>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Full Street Address</label>
+                                                <input
+                                                  type="text"
+                                                  value={previewInvoice.fullAddress || ''}
+                                                  onChange={(e) => updateInvoiceCalculation({ fullAddress: e.target.value })}
+                                                  placeholder="House/flat, apartment, landmark"
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
+                                                />
+                                              </div>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Payment Status</label>
+                                                <select
+                                                  value={previewInvoice.paymentStatus}
+                                                  onChange={(e) => updateInvoiceCalculation({ paymentStatus: e.target.value as any })}
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 2.2rem 0.45rem 0.85rem', lineHeight: 'normal' }}
+                                                >
+                                                  <option value="Paid">Paid</option>
+                                                  <option value="Pending">Pending</option>
+                                                  <option value="Refunded">Refunded</option>
+                                                </select>
+                                              </div>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Payment Mode</label>
+                                                <select
+                                                  value={previewInvoice.paymentMode}
+                                                  onChange={(e) => updateInvoiceCalculation({ paymentMode: e.target.value as any })}
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 2.2rem 0.45rem 0.85rem', lineHeight: 'normal' }}
+                                                >
+                                                  <option value="UPI / Online">UPI / Online</option>
+                                                  <option value="Cash on Visit">Cash on Visit</option>
+                                                  <option value="Corporate Direct">Corporate Direct</option>
+                                                </select>
+                                              </div>
+                                            </div>
+                                          </div>
 
-                      {Boolean(previewInvoice.nightSurcharge && previewInvoice.nightSurcharge > 0) && (
-                        <tr style={{ borderBottom: '1px solid #E2E8F0', background: '#FFFDF5' }}>
-                          <td style={{ textAlign: 'center', fontWeight: 700, color: '#D97706' }}>•</td>
-                          <td colSpan={5} style={{ padding: '0.6rem 0.8rem' }}>
-                            <strong>Night Visit Emergency Surcharge</strong>
-                            <span style={{ fontSize: '0.74rem', color: '#64748B', display: 'block' }}>Rapid response & late-night clinical dispatch support fee</span>
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: 800, padding: '0.6rem 0.8rem', color: '#D97706' }}>+₹{previewInvoice.nightSurcharge}</td>
-                        </tr>
-                      )}
+                                          {/* Card 2: FLEXIBLE SERVICE SCHEDULE & LINE ITEMS (THE CORE MULTI-DATE & MULTI-SLOT GENERATOR) */}
+                                          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: '1.2rem 1.25rem', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem', borderBottom: '1px solid #F1F5F9', paddingBottom: '0.75rem' }}>
+                                              <div>
+                                                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#1E293B', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                                  <Calendar size={17} style={{ color: '#0284C7' }} />
+                                                  <span>Clinical Service Schedule & Invoice Rows</span>
+                                                  <span style={{ fontSize: '0.72rem', background: '#EFF6FF', color: '#0284C7', padding: '2px 8px', borderRadius: 9999, fontWeight: 800 }}>
+                                                    {previewInvoice.items?.length || 1} Entries
+                                                  </span>
+                                                </div>
+                                                <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '2px' }}>
+                                                  Add more dates or extra slots per day. Each entry dynamically generates a distinct line item on the invoice.
+                                                </div>
+                                              </div>
 
-                      {Boolean(previewInvoice.discountRupees && previewInvoice.discountRupees > 0) && (
-                        <tr style={{ borderBottom: '1px solid #E2E8F0', background: '#F0FDF4' }}>
-                          <td style={{ textAlign: 'center', fontWeight: 700, color: '#059669' }}>•</td>
-                          <td colSpan={5} style={{ padding: '0.6rem 0.8rem' }}>
-                            <strong style={{ color: '#059669' }}>Promotional Coupon / Fee Concession Discount</strong>
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: 800, padding: '0.6rem 0.8rem', color: '#059669' }}>-₹{previewInvoice.discountRupees}</td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                                              {/* Top Action Buttons */}
+                                              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleAddItemRow()}
+                                                  className="btn btn-primary btn-sm"
+                                                  style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem', borderRadius: 8, gap: '0.35rem', fontWeight: 700 }}
+                                                >
+                                                  <Plus size={14} />
+                                                  <span>Add Date & Slot Row</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    if (previewInvoice.items && previewInvoice.items.length > 0) {
+                                                      handleDuplicateItemWithNextSlot(previewInvoice.items.length - 1);
+                                                    } else {
+                                                      handleAddItemRow();
+                                                    }
+                                                  }}
+                                                  className="btn btn-outline btn-sm"
+                                                  style={{ fontSize: '0.76rem', padding: '0.35rem 0.75rem', borderRadius: 8, gap: '0.3rem', background: '#F8FAFC' }}
+                                                  title="Schedule an additional slot on the same date (e.g. Morning + Evening)"
+                                                >
+                                                  <Clock size={13} />
+                                                  <span>+ Same Date (Next Slot)</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    if (previewInvoice.items && previewInvoice.items.length > 0) {
+                                                      handleDuplicateItemWithNextDay(previewInvoice.items.length - 1);
+                                                    } else {
+                                                      handleAddItemRow();
+                                                    }
+                                                  }}
+                                                  className="btn btn-outline btn-sm"
+                                                  style={{ fontSize: '0.76rem', padding: '0.35rem 0.75rem', borderRadius: 8, gap: '0.3rem', background: '#F8FAFC' }}
+                                                  title="Schedule a visit for the next calendar day"
+                                                >
+                                                  <Calendar size={13} />
+                                                  <span>+ Next Day (+1 Day)</span>
+                                                </button>
+                                              </div>
+                                            </div>
 
-                {/* Bottom Totals */}
-                <div style={{ width: 340, marginLeft: 'auto', marginBottom: '1.25rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.35rem 0', fontSize: '0.84rem' }}>
-                    <span style={{ color: '#64748B' }}>Total Scheduled Visits:</span>
-                    <strong>{previewInvoice.items?.reduce((s, it) => s + (Number(it.quantity) || 1), 0) || previewInvoice.numberOfVisits || 1} slots</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.35rem 0', fontSize: '0.84rem' }}>
-                    <span style={{ color: '#64748B' }}>Service Subtotal:</span>
-                    <strong>₹{previewInvoice.items?.reduce((s, it) => s + (Number(it.amount) || 0), 0) || previewInvoice.baseAmount}</strong>
-                  </div>
+                                            {/* Table of Rows */}
+                                            <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden', marginBottom: '0.85rem' }}>
+                                              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                                                <thead>
+                                                  <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 800, textAlign: 'left' }}>
+                                                    <th style={{ padding: '0.55rem 0.65rem', width: 34, textAlign: 'center' }}>#</th>
+                                                    <th style={{ padding: '0.55rem 0.65rem', minWidth: 200 }}>Procedure / Clinical Service</th>
+                                                    <th style={{ padding: '0.55rem 0.65rem', width: 145 }}>Service Date</th>
+                                                    <th style={{ padding: '0.55rem 0.65rem', width: 230 }}>Time Slot (M / A / E)</th>
+                                                    <th style={{ padding: '0.55rem 0.65rem', width: 70, textAlign: 'center' }}>Visits</th>
+                                                    <th style={{ padding: '0.55rem 0.65rem', width: 100, textAlign: 'right' }}>Rate (₹)</th>
+                                                    <th style={{ padding: '0.55rem 0.65rem', width: 100, textAlign: 'right' }}>Total (₹)</th>
+                                                    <th style={{ padding: '0.55rem 0.65rem', width: 85, textAlign: 'center' }}>Actions</th>
+                                                  </tr>
+                                                </thead>
+                                                <tbody>
+                                                  {(previewInvoice.items && previewInvoice.items.length > 0 ? previewInvoice.items : [
+                                                    {
+                                                      id: 'item-1',
+                                                      description: previewInvoice.serviceTitle || services[0]?.title || 'Clinical Nursing Care',
+                                                      date: previewInvoice.serviceDate || new Date().toISOString().split('T')[0],
+                                                      slot: previewInvoice.timeSlot || '8:00 AM',
+                                                      rate: Number(previewInvoice.baseAmount) || 0,
+                                                      quantity: Number(previewInvoice.numberOfVisits) || 1,
+                                                      amount: (Number(previewInvoice.baseAmount) || 0) * (Number(previewInvoice.numberOfVisits) || 1)
+                                                    }
+                                                  ]).map((item, index) => {
+                                                    const standardSlots = [
+                                                      '8:00 AM',
+                                                      '2:00 PM',
+                                                      '8:00 PM'
+                                                    ];
+                                                    const isCustomSlot = !standardSlots.includes(item.slot);
 
-                  {Boolean(previewInvoice.nightSurcharge && previewInvoice.nightSurcharge > 0) && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.35rem 0', fontSize: '0.84rem' }}>
-                      <span style={{ color: '#64748B' }}>Night Surcharge:</span>
-                      <strong style={{ color: '#D97706' }}>+₹{previewInvoice.nightSurcharge}</strong>
-                    </div>
-                  )}
+                                                    return (
+                                                      <tr key={item.id || index} style={{ borderBottom: '1px solid #F1F5F9', background: index % 2 === 1 ? '#FAFAFA' : '#FFFFFF' }}>
+                                                        {/* Row Index */}
+                                                        <td style={{ padding: '0.55rem 0.4rem', textAlign: 'center', fontWeight: 800, color: '#64748B' }}>
+                                                          <span style={{ width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#F1F5F9', borderRadius: '50%', fontSize: '0.72rem' }}>
+                                                            {index + 1}
+                                                          </span>
+                                                        </td>
 
-                  {Boolean(previewInvoice.discountRupees && previewInvoice.discountRupees > 0) && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.35rem 0', fontSize: '0.84rem', color: '#059669' }}>
-                      <span>Applied Discount:</span>
-                      <strong>-₹{previewInvoice.discountRupees}</strong>
-                    </div>
-                  )}
+                                                        {/* Procedure / Clinical Service Description */}
+                                                        <td style={{ padding: '0.55rem 0.65rem' }}>
+                                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                                                            {/* Catalog Dropdown with Auto Price Match */}
+                                                            <select
+                                                              value={services.some(s => s.title.toLowerCase().trim() === (item.description || '').toLowerCase().trim()) ? services.find(s => s.title.toLowerCase().trim() === (item.description || '').toLowerCase().trim())?.title : 'custom'}
+                                                              onChange={(e) => {
+                                                                const chosenTitle = e.target.value;
+                                                                if (chosenTitle !== 'custom') {
+                                                                  const found = services.find(s => s.title === chosenTitle);
+                                                                  if (found) {
+                                                                    const price = Number(found.priceNumber || found.singleVisitPrice) || 0;
+                                                                    handleUpdateItemRow(index, {
+                                                                      description: found.title,
+                                                                      rate: price
+                                                                    });
+                                                                  }
+                                                                }
+                                                              }}
+                                                              className="form-control"
+                                                              style={{ minHeight: 36, height: 36, fontSize: '0.78rem', fontWeight: 700, borderColor: '#BAE6FD', background: '#F0F9FF', color: '#0369A1', padding: '0.35rem 2rem 0.35rem 0.65rem', lineHeight: 'normal' }}
+                                                            >
+                                                              <option value="" disabled>-- Select Clinical Service / Procedure --</option>
+                                                              {services.map((s) => (
+                                                                <option key={s.id} value={s.title}>
+                                                                  {s.title} (₹{s.priceNumber || s.singleVisitPrice})
+                                                                </option>
+                                                              ))}
+                                                              <option value="custom">✏️ Custom / Manual Procedure Entry</option>
+                                                            </select>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderTop: '2px solid #0A192F', fontSize: '1.25rem', fontWeight: 900, marginTop: '6px' }}>
-                    <span>Total Payable:</span>
-                    <span style={{ color: '#059669' }}>₹{previewInvoice.totalAmount}</span>
-                  </div>
-                </div>
+                                                            {/* Editable Description Text Input */}
+                                                            <input
+                                                              type="text"
+                                                              value={item.description}
+                                                              onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                const matchingSrv = services.find(s => s.title.toLowerCase().trim() === val.toLowerCase().trim());
+                                                                if (matchingSrv) {
+                                                                  handleUpdateItemRow(index, {
+                                                                    description: val,
+                                                                    rate: Number(matchingSrv.priceNumber || matchingSrv.singleVisitPrice) || item.rate
+                                                                  });
+                                                                } else {
+                                                                  handleUpdateItemRow(index, { description: val });
+                                                                }
+                                                              }}
+                                                              className="form-control"
+                                                              style={{ height: 30, fontSize: '0.78rem', fontWeight: 600 }}
+                                                              placeholder="Type or customize procedure title..."
+                                                            />
+                                                          </div>
+                                                        </td>
 
-                {/* Clinical Remarks / Special Notes Box */}
-                {Boolean(cleanPatientFacingNotes(previewInvoice.notes)) && (
-                  <div style={{
-                    margin: '1.25rem 0',
-                    padding: '0.85rem 1.1rem',
-                    background: '#F0F9FF',
-                    border: '1.5px solid #BAE6FD',
-                    borderRadius: 10
-                  }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0369A1', textTransform: 'uppercase', marginBottom: '4px', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                      <FileText size={13} />
-                      <span>Clinical Remarks / Special Notes:</span>
-                    </div>
-                    <div style={{ fontSize: '0.86rem', color: '#0C4A6E', lineHeight: 1.5, fontWeight: 500 }}>
-                      {cleanPatientFacingNotes(previewInvoice.notes)}
-                    </div>
-                  </div>
-                )}
+                                                        {/* Service Date */}
+                                                        <td style={{ padding: '0.55rem 0.65rem' }}>
+                                                          <input
+                                                            type="date"
+                                                            value={item.date}
+                                                            onChange={(e) => handleUpdateItemRow(index, { date: e.target.value })}
+                                                            className="form-control"
+                                                            style={{ height: 32, fontSize: '0.76rem', background: '#FFFFFF' }}
+                                                          />
+                                                        </td>
 
-                {/* Footer sign */}
-                <div style={{ borderTop: '1px dashed #CBD5E1', paddingTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.74rem', color: '#64748B' }}>
-                  <div>
-                    This is an authentic computer-generated digital tax invoice issued by Xpress Nurse Hyderabad.
-                  </div>
-                  <div style={{ textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>
-                    Authorized Clinical Signatory
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+                                                        {/* Time Slot Buttons: M (Morning), A (Afternoon), E (Evening) */}
+                                                        <td style={{ padding: '0.55rem 0.65rem' }}>
+                                                          {(() => {
+                                                            const activeSlots = parseActiveItemSlots(item.slot);
+                                                            const isM = activeSlots.includes('M');
+                                                            const isA = activeSlots.includes('A');
+                                                            const isE = activeSlots.includes('E');
 
-        {/* 4. Fixed Sticky Footer */}
-        <div style={{ padding: '0.85rem 1.4rem', background: '#FAFAFA', borderTop: '1px solid var(--neutral-200)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', flexShrink: 0 }}>
-          <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={handleSaveAndSyncInvoice}
-              className="btn btn-primary btn-sm"
-              style={{ borderRadius: 9999, gap: '0.35rem', fontWeight: 700 }}
-              title="Save invoice and sync updated details with Supabase bookings"
-            >
-              <RefreshCw size={14} />
-              <span>Save & Sync to Supabase</span>
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintCurrentInvoice}
-              className="btn btn-danger btn-sm"
-              style={{ borderRadius: 9999, gap: '0.35rem', fontWeight: 700 }}
-              title="Print or save as official PDF"
-            >
-              <Printer size={14} />
-              <span>Print / Save PDF</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (previewInvoice) {
-                  const html = generatePrintableInvoiceHtml(previewInvoice);
-                  const blob = new Blob([html], { type: 'text/html' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `${previewInvoice.invoiceNumber}.html`;
-                  document.body.appendChild(a);
-                  a.click();
-                  document.body.removeChild(a);
-                  URL.revokeObjectURL(url);
-                  showToast(`Downloaded ${previewInvoice.invoiceNumber}.html`);
-                }
-              }}
-              className="btn btn-outline btn-sm"
-              style={{ borderRadius: 9999, gap: '0.35rem', fontWeight: 600 }}
-              title="Download standalone HTML invoice"
-            >
-              <Download size={14} />
-              <span>Download HTML</span>
-            </button>
-          </div>
+                                                            return (
+                                                              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                                                <div style={{ display: 'flex', gap: '4px' }}>
+                                                                  <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleItemSlot(index, 'M')}
+                                                                    style={{
+                                                                      flex: 1,
+                                                                      padding: '4px 3px',
+                                                                      borderRadius: 6,
+                                                                      background: isM ? '#0284C7' : '#F8FAFC',
+                                                                      color: isM ? '#FFFFFF' : '#475569',
+                                                                      border: `1.5px solid ${isM ? '#0284C7' : '#CBD5E1'}`,
+                                                                      cursor: 'pointer',
+                                                                      display: 'flex',
+                                                                      flexDirection: 'column',
+                                                                      alignItems: 'center',
+                                                                      lineHeight: 1.15,
+                                                                      boxShadow: isM ? '0 2px 4px rgba(2,132,199,0.25)' : 'none',
+                                                                      transition: 'all 0.15s ease'
+                                                                    }}
+                                                                    title="Morning Slot (8:00 AM)"
+                                                                  >
+                                                                    <span style={{ fontSize: '0.82rem', fontWeight: 900 }}>M</span>
+                                                                    <span style={{ fontSize: '0.62rem', fontWeight: 700, opacity: isM ? 1 : 0.85 }}>Morning</span>
+                                                                  </button>
 
-          <button
-            type="button"
-            onClick={() => setIsInvoicePreviewModalOpen(false)}
-            className="btn btn-outline btn-sm"
-            style={{ borderRadius: 9999 }}
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
+                                                                  <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleItemSlot(index, 'A')}
+                                                                    style={{
+                                                                      flex: 1,
+                                                                      padding: '4px 3px',
+                                                                      borderRadius: 6,
+                                                                      background: isA ? '#D97706' : '#F8FAFC',
+                                                                      color: isA ? '#FFFFFF' : '#475569',
+                                                                      border: `1.5px solid ${isA ? '#D97706' : '#CBD5E1'}`,
+                                                                      cursor: 'pointer',
+                                                                      display: 'flex',
+                                                                      flexDirection: 'column',
+                                                                      alignItems: 'center',
+                                                                      lineHeight: 1.15,
+                                                                      boxShadow: isA ? '0 2px 4px rgba(217,119,6,0.25)' : 'none',
+                                                                      transition: 'all 0.15s ease'
+                                                                    }}
+                                                                    title="Afternoon Slot (2:00 PM)"
+                                                                  >
+                                                                    <span style={{ fontSize: '0.82rem', fontWeight: 900 }}>A</span>
+                                                                    <span style={{ fontSize: '0.62rem', fontWeight: 700, opacity: isA ? 1 : 0.85 }}>Afternoon</span>
+                                                                  </button>
 
-{/* 3. CLOUDFLARE R2 BUCKET CONFIGURATION MODAL */ }
-{
-  isR2ConfigModalOpen && (
-    <div
-      className="modal-overlay"
-      onClick={() => setIsR2ConfigModalOpen(false)}
-      style={{ zIndex: 999999, pointerEvents: 'auto' }}
-    >
-      <div
-        className="modal-box"
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 540, borderRadius: 20, pointerEvents: 'auto' }}
-      >
-        <div className="modal-header" style={{ padding: '1.25rem 1.5rem', background: '#FAFAFA', borderBottom: '1px solid var(--neutral-200)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <div style={{ width: 38, height: 38, borderRadius: 10, background: '#EFF6FF', color: '#1D4ED8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Cloud size={20} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--primary-navy-950)', margin: 0 }}>
-                Cloudflare R2 Bucket Settings
-              </h3>
-              <div style={{ fontSize: '0.76rem', color: 'var(--neutral-500)' }}>
-                Prescriptions & Invoice Storage Configuration
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsR2ConfigModalOpen(false)}
-            className="modal-close-btn"
-            style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-          >
-            <X size={16} />
-          </button>
-        </div>
+                                                                  <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleItemSlot(index, 'E')}
+                                                                    style={{
+                                                                      flex: 1,
+                                                                      padding: '4px 3px',
+                                                                      borderRadius: 6,
+                                                                      background: isE ? '#4F46E5' : '#F8FAFC',
+                                                                      color: isE ? '#FFFFFF' : '#475569',
+                                                                      border: `1.5px solid ${isE ? '#4F46E5' : '#CBD5E1'}`,
+                                                                      cursor: 'pointer',
+                                                                      display: 'flex',
+                                                                      flexDirection: 'column',
+                                                                      alignItems: 'center',
+                                                                      lineHeight: 1.15,
+                                                                      boxShadow: isE ? '0 2px 4px rgba(79,70,229,0.25)' : 'none',
+                                                                      transition: 'all 0.15s ease'
+                                                                    }}
+                                                                    title="Evening Slot (8:00 PM)"
+                                                                  >
+                                                                    <span style={{ fontSize: '0.82rem', fontWeight: 900 }}>E</span>
+                                                                    <span style={{ fontSize: '0.62rem', fontWeight: 700, opacity: isE ? 1 : 0.85 }}>Evening</span>
+                                                                  </button>
+                                                                </div>
 
-        <form onSubmit={handleSaveR2ConfigSubmit} style={{ padding: '1.4rem' }}>
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>BUCKET NAME *</label>
-            <input
-              type="text"
-              required
-              value={r2ConfigForm.bucketName}
-              onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, bucketName: e.target.value })}
-              className="form-control"
-            />
-          </div>
+                                                                <div style={{ fontSize: '0.72rem', color: '#0F172A', fontWeight: 800, textAlign: 'center', letterSpacing: '2px' }}>
+                                                                  {activeSlots.join(' ')}
+                                                                </div>
+                                                              </div>
+                                                            );
+                                                          })()}
+                                                        </td>
 
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>CLOUDFLARE ACCOUNT ID *</label>
-            <input
-              type="text"
-              required
-              value={r2ConfigForm.accountId}
-              onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, accountId: e.target.value })}
-              className="form-control"
-            />
-          </div>
+                                                        {/* Visits / Quantity */}
+                                                        <td style={{ padding: '0.55rem 0.65rem', textAlign: 'center' }}>
+                                                          <input
+                                                            type="number"
+                                                            min="1"
+                                                            max="30"
+                                                            value={item.quantity || 1}
+                                                            onChange={(e) => handleUpdateItemRow(index, { quantity: Math.max(1, parseInt(e.target.value) || 1) })}
+                                                            className="form-control"
+                                                            style={{ height: 32, fontSize: '0.78rem', textAlign: 'center', padding: '0 4px' }}
+                                                          />
+                                                        </td>
 
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>PUBLIC CDN DOMAIN (FOR PRESCRIPTION / INVOICE URLS) *</label>
-            <input
-              type="url"
-              required
-              value={r2ConfigForm.publicDomain}
-              onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, publicDomain: e.target.value })}
-              className="form-control"
-            />
-          </div>
+                                                        {/* Rate per Visit (₹) */}
+                                                        <td style={{ padding: '0.55rem 0.65rem', textAlign: 'right' }}>
+                                                          <div style={{ display: 'flex', alignItems: 'center', gap: '2px', justifyContent: 'flex-end' }}>
+                                                            <span style={{ fontSize: '0.78rem', color: '#64748B', fontWeight: 700 }}>₹</span>
+                                                            <input
+                                                              type="number"
+                                                              min="0"
+                                                              step="50"
+                                                              value={item.rate === 0 ? '' : item.rate}
+                                                              placeholder="0"
+                                                              onChange={(e) => {
+                                                                const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                                                handleUpdateItemRow(index, { rate: isNaN(val) ? 0 : val });
+                                                              }}
+                                                              className="form-control"
+                                                              style={{ height: 32, width: 85, fontSize: '0.8rem', textAlign: 'right', padding: '0 6px', fontWeight: 800, background: '#FFFFFF' }}
+                                                            />
+                                                          </div>
+                                                        </td>
 
-          <div style={{ marginBottom: '1.25rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>S3 COMPATIBLE ENDPOINT</label>
-            <input
-              type="url"
-              value={r2ConfigForm.endpoint}
-              onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, endpoint: e.target.value })}
-              className="form-control"
-            />
-          </div>
+                                                        {/* Row Total (₹) */}
+                                                        <td style={{ padding: '0.55rem 0.65rem', textAlign: 'right', fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap' }}>
+                                                          ₹{item.amount || (item.rate * (item.quantity || 1))}
+                                                        </td>
 
-          <div style={{ marginBottom: '1.25rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>ACCESS KEY ID (API TOKEN KEY)</label>
-            <input
-              type="text"
-              value={r2ConfigForm.accessKeyId || ''}
-              onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, accessKeyId: e.target.value })}
-              className="form-control"
-            />
-          </div>
+                                                        {/* Actions */}
+                                                        <td style={{ padding: '0.55rem 0.65rem', textAlign: 'center' }}>
+                                                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                                            <button
+                                                              type="button"
+                                                              onClick={() => handleDuplicateItemWithNextSlot(index)}
+                                                              title="Duplicate on same date (next slot)"
+                                                              style={{ width: 26, height: 26, borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                                                            >
+                                                              <Clock size={12} />
+                                                            </button>
+                                                            <button
+                                                              type="button"
+                                                              onClick={() => handleDuplicateItemWithNextDay(index)}
+                                                              title="Duplicate to next day (+1 day)"
+                                                              style={{ width: 26, height: 26, borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                                                            >
+                                                              <Calendar size={12} />
+                                                            </button>
+                                                            <button
+                                                              type="button"
+                                                              onClick={() => handleRemoveItemRow(index)}
+                                                              disabled={!previewInvoice.items || previewInvoice.items.length <= 1}
+                                                              title={(!previewInvoice.items || previewInvoice.items.length <= 1) ? 'Cannot delete only row' : 'Delete this row'}
+                                                              style={{
+                                                                width: 26,
+                                                                height: 26,
+                                                                borderRadius: 6,
+                                                                border: '1px solid #FECACA',
+                                                                background: (!previewInvoice.items || previewInvoice.items.length <= 1) ? '#F1F5F9' : '#FEF2F2',
+                                                                color: (!previewInvoice.items || previewInvoice.items.length <= 1) ? '#94A3B8' : '#EF4444',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                cursor: (!previewInvoice.items || previewInvoice.items.length <= 1) ? 'not-allowed' : 'pointer'
+                                                              }}
+                                                            >
+                                                              <Trash2 size={12} />
+                                                            </button>
+                                                          </div>
+                                                        </td>
+                                                      </tr>
+                                                    );
+                                                  })}
+                                                </tbody>
+                                              </table>
+                                            </div>
 
-          <div style={{ marginBottom: '1.25rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>SECRET ACCESS KEY (API TOKEN SECRET)</label>
-            <input
-              type="password"
-              value={r2ConfigForm.secretAccessKey || ''}
-              onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, secretAccessKey: e.target.value })}
-              className="form-control"
-            />
-          </div>
+                                            {/* Quick Package Helpers */}
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', background: '#F8FAFC', padding: '0.65rem 0.85rem', borderRadius: 8, border: '1px dashed #CBD5E1' }}>
+                                              <div style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 600 }}>
+                                                ⚡ Quick Add Presets:
+                                              </div>
+                                              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const today = new Date().toISOString().split('T')[0];
+                                                    handleAddItemRow(today, '8:00 AM');
+                                                    handleAddItemRow(today, '8:00 PM');
+                                                  }}
+                                                  style={{ border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#0284C7', padding: '3px 8px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                                                >
+                                                  + 8:00 AM & 8:00 PM (2 visits)
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const today = new Date().toISOString().split('T')[0];
+                                                    handleAddItemRow(today, '8:00 AM');
+                                                    handleAddItemRow(today, '2:00 PM');
+                                                    handleAddItemRow(today, '8:00 PM');
+                                                  }}
+                                                  style={{ border: '1px solid #FED7AA', background: '#FFF7ED', color: '#C2410C', padding: '3px 8px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                                                >
+                                                  + All 3 Slots (8am, 2pm, 8pm)
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const baseD = new Date();
+                                                    for (let i = 1; i <= 3; i++) {
+                                                      const d = new Date(baseD);
+                                                      d.setDate(d.getDate() + i);
+                                                      handleAddItemRow(d.toISOString().split('T')[0], '8:00 AM', 'Wound Dressing & Vitals Check', 650);
+                                                    }
+                                                  }}
+                                                  style={{ border: '1px solid #A7F3D0', background: '#ECFDF5', color: '#059669', padding: '3px 8px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                                                >
+                                                  + 3-Day Plan (8:00 AM)
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const baseD = new Date();
+                                                    for (let i = 1; i <= 7; i++) {
+                                                      const d = new Date(baseD);
+                                                      d.setDate(d.getDate() + i);
+                                                      handleAddItemRow(d.toISOString().split('T')[0], '8:00 AM', 'Post-Surgical Nursing Care', 800);
+                                                    }
+                                                  }}
+                                                  style={{ border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#334155', padding: '3px 8px', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                                                >
+                                                  + 7-Day Care (8:00 AM)
+                                                </button>
+                                              </div>
+                                            </div>
+                                          </div>
 
-          <div style={{ display: 'flex', gap: '0.65rem', justifyContent: 'flex-end' }}>
-            <button type="button" onClick={() => setIsR2ConfigModalOpen(false)} className="btn btn-outline" style={{ borderRadius: 9999 }}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" style={{ borderRadius: 9999, fontWeight: 700 }}>
-              Save R2 Configuration
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-}
+                                          {/* Card 3: Fee Adjustments, Night Surcharge & Grand Total Summary */}
+                                          <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: '1.1rem 1.25rem', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                                            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                              <DollarSign size={15} style={{ color: '#0284C7' }} />
+                                              <span>Adjustments, Concessions & Final Total</span>
+                                            </div>
 
-{/* 4. CLOUDFLARE DOCUMENT UPLOAD MODAL */ }
-{
-  isUploadModalOpen && (
-    <div
-      className="modal-overlay"
-      onClick={() => setIsUploadModalOpen(false)}
-      style={{ zIndex: 999999, pointerEvents: 'auto' }}
-    >
-      <div
-        className="modal-box"
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 500, borderRadius: 20, pointerEvents: 'auto' }}
-      >
-        <div className="modal-header" style={{ padding: '1.25rem 1.5rem', background: '#FAFAFA', borderBottom: '1px solid var(--neutral-200)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <div style={{ width: 38, height: 38, borderRadius: 10, background: '#F0FDF4', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <UploadCloud size={20} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--primary-navy-950)', margin: 0 }}>
-                Upload to Cloudflare R2
-              </h3>
-              <div style={{ fontSize: '0.76rem', color: 'var(--neutral-500)' }}>
-                Add object to xpressnurse-storage bucket
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsUploadModalOpen(false)}
-            className="modal-close-btn"
-            style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-          >
-            <X size={16} />
-          </button>
-        </div>
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem', marginBottom: '0.85rem' }}>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Night Emergency Surcharge (₹)</label>
+                                                <input
+                                                  type="number"
+                                                  min="0"
+                                                  step="50"
+                                                  value={previewInvoice.nightSurcharge || 0}
+                                                  onChange={(e) => updateInvoiceCalculation({ nightSurcharge: Number(e.target.value) || 0 })}
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
+                                                  placeholder="e.g. 200 for late night"
+                                                />
+                                              </div>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Discount / Coupon Concession (₹)</label>
+                                                <input
+                                                  type="number"
+                                                  min="0"
+                                                  step="50"
+                                                  value={previewInvoice.discountRupees || 0}
+                                                  onChange={(e) => updateInvoiceCalculation({ discountRupees: Number(e.target.value) || 0 })}
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
+                                                  placeholder="e.g. 150 discount"
+                                                />
+                                              </div>
+                                              <div>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', display: 'block', marginBottom: '3px' }}>Invoice Remarks / Clinical Notes</label>
+                                                <input
+                                                  type="text"
+                                                  value={previewInvoice.notes || ''}
+                                                  onChange={(e) => updateInvoiceCalculation({ notes: e.target.value })}
+                                                  className="form-control"
+                                                  style={{ minHeight: 42, height: 42, fontSize: '0.86rem', padding: '0.45rem 0.85rem' }}
+                                                  placeholder="e.g. Includes aseptic sterile consumable kit"
+                                                />
+                                              </div>
+                                            </div>
 
-        <form onSubmit={handleUploadDocumentSubmit} style={{ padding: '1.4rem' }}>
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>STORAGE CATEGORY *</label>
-            <select
-              value={uploadForm.category}
-              onChange={(e) => setUploadForm({ ...uploadForm, category: e.target.value as StorageCategory })}
-              className="form-control"
-            >
-              <option value="prescriptions">Prescriptions (Patient Rx)</option>
-              <option value="invoices">Invoices & Receipts</option>
-              <option value="certificates">Nurse Registration Certificates</option>
-              <option value="teleconsult-rx">Doctor Teleconsult Orders</option>
-              <option value="lab-reports">Diagnostic & Lab Reports</option>
-            </select>
-          </div>
+                                            {/* Live Financial Breakdown Card */}
+                                            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '0.85rem 1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                                              <div>
+                                                <div style={{ fontSize: '0.82rem', color: '#475569' }}>
+                                                  <strong>{previewInvoice.items?.reduce((s, it) => s + (Number(it.quantity) || 1), 0) || previewInvoice.numberOfVisits || 1} Total Visits</strong> across{' '}
+                                                  <strong>{new Set((previewInvoice.items || []).map((i) => i.date)).size || 1} Distinct Date{(new Set((previewInvoice.items || []).map((i) => i.date)).size || 1) > 1 ? 's' : ''}</strong>
+                                                </div>
+                                                <div style={{ fontSize: '0.75rem', color: '#64748B', marginTop: '2px' }}>
+                                                  Rows Subtotal: ₹{previewInvoice.items?.reduce((s, it) => s + (Number(it.amount) || 0), 0) || previewInvoice.baseAmount}
+                                                  {Boolean(previewInvoice.nightSurcharge && previewInvoice.nightSurcharge > 0) && ` + ₹${previewInvoice.nightSurcharge} night`}
+                                                  {Boolean(previewInvoice.discountRupees && previewInvoice.discountRupees > 0) && ` - ₹${previewInvoice.discountRupees} discount`}
+                                                </div>
+                                              </div>
 
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>SELECT DOCUMENT *</label>
-            <input
-              type="file"
-              accept=".pdf,image/png,image/jpeg,image/webp"
-              required
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  const reader = new FileReader();
-                  reader.onload = () => {
-                    setUploadForm(prev => ({
-                      ...prev,
-                      fileDataUrl: reader.result as string,
-                      fileSize: file.size,
-                      fileType: file.type || 'application/pdf',
-                      fileName: prev.fileName || file.name
-                    }));
-                  };
-                  reader.readAsDataURL(file);
-                }
-              }}
-              className="form-control"
-              style={{ padding: '0.4rem' }}
-            />
-          </div>
+                                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                                <div style={{ textAlign: 'right' }}>
+                                                  <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Total Amount Payable</div>
+                                                  <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#059669', background: '#ECFDF5', padding: '2px 10px', borderRadius: 8, border: '1px solid #A7F3D0' }}>
+                                                    ₹{previewInvoice.totalAmount}
+                                                  </div>
+                                                </div>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setInvoiceModalTab('preview')}
+                                                  className="btn btn-outline btn-sm"
+                                                  style={{ fontSize: '0.78rem', padding: '0.4rem 0.85rem', borderRadius: 8, gap: '0.35rem', fontWeight: 700 }}
+                                                >
+                                                  <Eye size={13} />
+                                                  <span>Preview Bill →</span>
+                                                </button>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        /* OFFICIAL BILL PREVIEW VIEW (TAX INVOICE PAPER) */
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <button
+                                              type="button"
+                                              onClick={() => setInvoiceModalTab('edit')}
+                                              className="btn btn-outline btn-sm"
+                                              style={{ borderRadius: 8, fontSize: '0.78rem', gap: '0.35rem', fontWeight: 700 }}
+                                            >
+                                              <Edit2 size={13} />
+                                              <span>← Back to Customize Fields & Dates</span>
+                                            </button>
+                                            <span style={{ fontSize: '0.74rem', color: '#64748B' }}>
+                                              Official printable format with Xpress Nurse credentials • Ready to Print & Download
+                                            </span>
+                                          </div>
 
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>FILE NAME *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Rx_PatientName_Procedure.pdf"
-              value={uploadForm.fileName}
-              onChange={(e) => setUploadForm({ ...uploadForm, fileName: e.target.value })}
-              className="form-control"
-            />
-          </div>
+                                          {/* Clean Printable Invoice Card */}
+                                          <div style={{ padding: '2rem', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 16, boxShadow: '0 4px 15px rgba(0,0,0,0.05)' }}>
+                                            {/* Header */}
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid #0A192F', paddingBottom: '1.25rem', marginBottom: '1.5rem' }}>
+                                              <div>
+                                                <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0A192F', letterSpacing: '-0.5px' }}>Xpress Nurse</div>
+                                                <div style={{ fontSize: '0.82rem', color: '#0284C7', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', marginTop: '2px' }}>
+                                                  24/7 Clinical Home Care Hyderabad
+                                                </div>
+                                                <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '4px' }}>
+                                                  NABH Standards Compliant • Registered Clinical Fleet
+                                                </div>
+                                              </div>
+                                              <div style={{ textAlign: 'right' }}>
+                                                <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0A192F', letterSpacing: '0.02em' }}>INVOICE</div>
+                                                <div style={{ fontSize: '0.88rem', color: '#0284C7', fontWeight: 800, margin: '2px 0' }}>{previewInvoice.invoiceNumber}</div>
+                                                <div style={{ fontSize: '0.76rem', color: '#64748B' }}>Date: {previewInvoice.invoiceDate}</div>
+                                                <div style={{ marginTop: '6px' }}>
+                                                  <span style={{
+                                                    display: 'inline-block',
+                                                    padding: '3px 10px',
+                                                    borderRadius: 9999,
+                                                    fontSize: '0.72rem',
+                                                    fontWeight: 800,
+                                                    textTransform: 'uppercase',
+                                                    background: previewInvoice.paymentStatus === 'Paid' ? '#ECFDF5' : '#FFFBEB',
+                                                    color: previewInvoice.paymentStatus === 'Paid' ? '#059669' : '#D97706',
+                                                    border: `1px solid ${previewInvoice.paymentStatus === 'Paid' ? '#A7F3D0' : '#FDE68A'}`
+                                                  }}>
+                                                    {previewInvoice.paymentStatus}
+                                                  </span>
+                                                </div>
+                                              </div>
+                                            </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
-            <div>
-              <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>PATIENT NAME</label>
-              <input
-                type="text"
-                placeholder="Patient Name"
-                value={uploadForm.patientName}
-                onChange={(e) => setUploadForm({ ...uploadForm, patientName: e.target.value })}
-                className="form-control"
-              />
-            </div>
-            <div>
-              <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>BOOKING REF ID</label>
-              <input
-                type="text"
-                placeholder="e.g. BK-1042"
-                value={uploadForm.bookingId}
-                onChange={(e) => setUploadForm({ ...uploadForm, bookingId: e.target.value })}
-                className="form-control"
-              />
-            </div>
-          </div>
+                                            {/* Info Grid */}
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', marginBottom: '1.5rem', background: '#F8FAFC', padding: '1.2rem', borderRadius: 12, border: '1px solid #E2E8F0' }}>
+                                              <div>
+                                                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', marginBottom: '6px' }}>BILLED TO (PATIENT)</div>
+                                                <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#0F172A' }}>
+                                                  {cleanPatientNameOnly(previewInvoice.patientName) || previewInvoice.patientName}
+                                                  {(() => {
+                                                    const details: string[] = [];
+                                                    if (previewInvoice.patientGender && previewInvoice.patientGender !== 'Patient') details.push(previewInvoice.patientGender);
+                                                    if (previewInvoice.patientAge) details.push(`${previewInvoice.patientAge} Yrs`);
+                                                    return details.length > 0 ? ` (${details.join(', ')})` : '';
+                                                  })()}
+                                                </div>
+                                                <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '2px' }}>Phone: {previewInvoice.patientPhone}</div>
+                                                <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '2px' }}>Address: {previewInvoice.fullAddress}</div>
+                                                <div style={{ fontSize: '0.8rem', color: '#0284C7', fontWeight: 700, marginTop: '2px' }}>Zone: {previewInvoice.area}, Hyderabad</div>
+                                              </div>
+                                              <div>
+                                                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', marginBottom: '6px' }}>SERVICE & DISPATCH DETAILS</div>
+                                                <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#0F172A' }}>{previewInvoice.assignedNurseName}</div>
+                                                <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '2px' }}>Booking Ref: <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{previewInvoice.bookingId}</span></div>
+                                                <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '2px' }}>Payment Mode: {previewInvoice.paymentMode}</div>
+                                                <div style={{ fontSize: '0.76rem', color: '#64748B', marginTop: '2px' }}>Supervision: Xpress Nurse Medical Command Center</div>
+                                              </div>
+                                            </div>
 
-          <div style={{ marginBottom: '1.25rem' }}>
-            <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>DESCRIPTION / NOTES</label>
-            <textarea
-              rows={2}
-              placeholder="Clinical notes or description"
-              value={uploadForm.description}
-              onChange={(e) => setUploadForm({ ...uploadForm, description: e.target.value })}
-              className="form-control"
-            />
-          </div>
+                                            {/* Multi-Row Invoice Table */}
+                                            <div className="table-responsive" style={{ marginBottom: '1.25rem', border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden' }}>
+                                              <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+                                                <thead>
+                                                  <tr style={{ background: '#F1F5F9', borderBottom: '2px solid #CBD5E1', color: '#334155', fontWeight: 800 }}>
+                                                    <th style={{ width: 45, textAlign: 'center', padding: '0.65rem 0.6rem' }}>#</th>
+                                                    <th style={{ padding: '0.65rem 0.8rem' }}>Procedure / Clinical Service</th>
+                                                    <th style={{ padding: '0.65rem 0.8rem', width: 120 }}>Date</th>
+                                                    <th style={{ padding: '0.65rem 0.8rem', width: 90, textAlign: 'center' }}>Slot</th>
+                                                    <th style={{ padding: '0.65rem 0.8rem', width: 90, textAlign: 'right' }}>Rate (₹)</th>
+                                                    <th style={{ padding: '0.65rem 0.6rem', width: 65, textAlign: 'center' }}>Visits</th>
+                                                    <th style={{ padding: '0.65rem 0.8rem', width: 110, textAlign: 'right' }}>Amount (₹)</th>
+                                                  </tr>
+                                                </thead>
+                                                <tbody>
+                                                  {(previewInvoice.items && previewInvoice.items.length > 0 ? previewInvoice.items : [
+                                                    {
+                                                      id: '1',
+                                                      description: previewInvoice.serviceTitle || 'Clinical Nursing Care',
+                                                      date: previewInvoice.serviceDate || '-',
+                                                      slot: previewInvoice.timeSlot || 'M',
+                                                      rate: previewInvoice.baseAmount,
+                                                      quantity: previewInvoice.numberOfVisits || 1,
+                                                      amount: previewInvoice.baseAmount * (previewInvoice.numberOfVisits || 1)
+                                                    }
+                                                  ]).map((it, idx) => (
+                                                    <tr key={it.id || idx} style={{ borderBottom: '1px solid #E2E8F0', background: idx % 2 === 1 ? '#FAFAFA' : '#FFFFFF' }}>
+                                                      <td style={{ textAlign: 'center', fontWeight: 700, color: '#64748B', padding: '0.65rem 0.6rem' }}>{idx + 1}</td>
+                                                      <td style={{ padding: '0.65rem 0.8rem' }}>
+                                                        <strong style={{ color: '#0F172A' }}>{it.description}</strong>
+                                                      </td>
+                                                      <td style={{ padding: '0.65rem 0.8rem', whiteSpace: 'nowrap' }}>{it.date || '-'}</td>
+                                                      <td style={{ padding: '0.65rem 0.8rem', textAlign: 'center', fontWeight: 800, color: '#0F172A', letterSpacing: '2px' }}>{formatSlotForBill(it.slot)}</td>
+                                                      <td style={{ textAlign: 'right', padding: '0.65rem 0.8rem', color: '#475569' }}>₹{it.rate}</td>
+                                                      <td style={{ textAlign: 'center', fontWeight: 700, padding: '0.65rem 0.6rem' }}>{it.quantity || 1}</td>
+                                                      <td style={{ textAlign: 'right', fontWeight: 800, padding: '0.65rem 0.8rem', color: '#0F172A' }}>₹{it.amount}</td>
+                                                    </tr>
+                                                  ))}
 
-          <div style={{ display: 'flex', gap: '0.65rem', justifyContent: 'flex-end' }}>
-            <button type="button" onClick={() => setIsUploadModalOpen(false)} className="btn btn-outline" style={{ borderRadius: 9999 }}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-danger" style={{ borderRadius: 9999, fontWeight: 700 }}>
-              Upload to R2 Bucket
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-}
+                                                  {Boolean(previewInvoice.nightSurcharge && previewInvoice.nightSurcharge > 0) && (
+                                                    <tr style={{ borderBottom: '1px solid #E2E8F0', background: '#FFFDF5' }}>
+                                                      <td style={{ textAlign: 'center', fontWeight: 700, color: '#D97706' }}>•</td>
+                                                      <td colSpan={5} style={{ padding: '0.6rem 0.8rem' }}>
+                                                        <strong>Night Visit Emergency Surcharge</strong>
+                                                        <span style={{ fontSize: '0.74rem', color: '#64748B', display: 'block' }}>Rapid response & late-night clinical dispatch support fee</span>
+                                                      </td>
+                                                      <td style={{ textAlign: 'right', fontWeight: 800, padding: '0.6rem 0.8rem', color: '#D97706' }}>+₹{previewInvoice.nightSurcharge}</td>
+                                                    </tr>
+                                                  )}
 
-{/* ADMIN IN-APP CERTIFICATE VIEWER MODAL */ }
-{
+                                                  {Boolean(previewInvoice.discountRupees && previewInvoice.discountRupees > 0) && (
+                                                    <tr style={{ borderBottom: '1px solid #E2E8F0', background: '#F0FDF4' }}>
+                                                      <td style={{ textAlign: 'center', fontWeight: 700, color: '#059669' }}>•</td>
+                                                      <td colSpan={5} style={{ padding: '0.6rem 0.8rem' }}>
+                                                        <strong style={{ color: '#059669' }}>Promotional Coupon / Fee Concession Discount</strong>
+                                                      </td>
+                                                      <td style={{ textAlign: 'right', fontWeight: 800, padding: '0.6rem 0.8rem', color: '#059669' }}>-₹{previewInvoice.discountRupees}</td>
+                                                    </tr>
+                                                  )}
+                                                </tbody>
+                                              </table>
+                                            </div>
+
+                                            {/* Bottom Totals */}
+                                            <div style={{ width: 340, marginLeft: 'auto', marginBottom: '1.25rem' }}>
+                                              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.35rem 0', fontSize: '0.84rem' }}>
+                                                <span style={{ color: '#64748B' }}>Total Scheduled Visits:</span>
+                                                <strong>{previewInvoice.items?.reduce((s, it) => s + (Number(it.quantity) || 1), 0) || previewInvoice.numberOfVisits || 1} slots</strong>
+                                              </div>
+                                              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.35rem 0', fontSize: '0.84rem' }}>
+                                                <span style={{ color: '#64748B' }}>Service Subtotal:</span>
+                                                <strong>₹{previewInvoice.items?.reduce((s, it) => s + (Number(it.amount) || 0), 0) || previewInvoice.baseAmount}</strong>
+                                              </div>
+
+                                              {Boolean(previewInvoice.nightSurcharge && previewInvoice.nightSurcharge > 0) && (
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.35rem 0', fontSize: '0.84rem' }}>
+                                                  <span style={{ color: '#64748B' }}>Night Surcharge:</span>
+                                                  <strong style={{ color: '#D97706' }}>+₹{previewInvoice.nightSurcharge}</strong>
+                                                </div>
+                                              )}
+
+                                              {Boolean(previewInvoice.discountRupees && previewInvoice.discountRupees > 0) && (
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.35rem 0', fontSize: '0.84rem', color: '#059669' }}>
+                                                  <span>Applied Discount:</span>
+                                                  <strong>-₹{previewInvoice.discountRupees}</strong>
+                                                </div>
+                                              )}
+
+                                              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderTop: '2px solid #0A192F', fontSize: '1.25rem', fontWeight: 900, marginTop: '6px' }}>
+                                                <span>Total Payable:</span>
+                                                <span style={{ color: '#059669' }}>₹{previewInvoice.totalAmount}</span>
+                                              </div>
+                                            </div>
+
+                                            {/* Clinical Remarks / Special Notes Box */}
+                                            {Boolean(cleanPatientFacingNotes(previewInvoice.notes)) && (
+                                              <div style={{
+                                                margin: '1.25rem 0',
+                                                padding: '0.85rem 1.1rem',
+                                                background: '#F0F9FF',
+                                                border: '1.5px solid #BAE6FD',
+                                                borderRadius: 10
+                                              }}>
+                                                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0369A1', textTransform: 'uppercase', marginBottom: '4px', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                                  <FileText size={13} />
+                                                  <span>Clinical Remarks / Special Notes:</span>
+                                                </div>
+                                                <div style={{ fontSize: '0.86rem', color: '#0C4A6E', lineHeight: 1.5, fontWeight: 500 }}>
+                                                  {cleanPatientFacingNotes(previewInvoice.notes)}
+                                                </div>
+                                              </div>
+                                            )}
+
+                                            {/* Footer sign */}
+                                            <div style={{ borderTop: '1px dashed #CBD5E1', paddingTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.74rem', color: '#64748B' }}>
+                                              <div>
+                                                This is an authentic computer-generated digital tax invoice issued by Xpress Nurse Hyderabad.
+                                              </div>
+                                              <div style={{ textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>
+                                                Authorized Clinical Signatory
+                                              </div>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {/* 4. Fixed Sticky Footer */}
+                                    <div style={{ padding: '0.85rem 1.4rem', background: '#FAFAFA', borderTop: '1px solid var(--neutral-200)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', flexShrink: 0 }}>
+                                      <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+                                        <button
+                                          type="button"
+                                          onClick={handleSaveAndSyncInvoice}
+                                          className="btn btn-primary btn-sm"
+                                          style={{ borderRadius: 9999, gap: '0.35rem', fontWeight: 700 }}
+                                          title="Save invoice and sync updated details with Supabase bookings"
+                                        >
+                                          <RefreshCw size={14} />
+                                          <span>Save & Sync to Supabase</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={handlePrintCurrentInvoice}
+                                          className="btn btn-danger btn-sm"
+                                          style={{ borderRadius: 9999, gap: '0.35rem', fontWeight: 700 }}
+                                          title="Print or save as official PDF"
+                                        >
+                                          <Printer size={14} />
+                                          <span>Print / Save PDF</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (previewInvoice) {
+                                              const html = generatePrintableInvoiceHtml(previewInvoice);
+                                              const blob = new Blob([html], { type: 'text/html' });
+                                              const url = URL.createObjectURL(blob);
+                                              const a = document.createElement('a');
+                                              a.href = url;
+                                              a.download = `${previewInvoice.invoiceNumber}.html`;
+                                              document.body.appendChild(a);
+                                              a.click();
+                                              document.body.removeChild(a);
+                                              URL.revokeObjectURL(url);
+                                              showToast(`Downloaded ${previewInvoice.invoiceNumber}.html`);
+                                            }
+                                          }}
+                                          className="btn btn-outline btn-sm"
+                                          style={{ borderRadius: 9999, gap: '0.35rem', fontWeight: 600 }}
+                                          title="Download standalone HTML invoice"
+                                        >
+                                          <Download size={14} />
+                                          <span>Download HTML</span>
+                                        </button>
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => setIsInvoicePreviewModalOpen(false)}
+                                        className="btn btn-outline btn-sm"
+                                        style={{ borderRadius: 9999 }}
+                                      >
+                                        Close
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              )
+                            }
+
+                            {/* 3. CLOUDFLARE R2 BUCKET CONFIGURATION MODAL */}
+                            {
+                              isR2ConfigModalOpen && (
+                                <div
+                                  className="modal-overlay"
+                                  onClick={() => setIsR2ConfigModalOpen(false)}
+                                  style={{ zIndex: 999999, pointerEvents: 'auto' }}
+                                >
+                                  <div
+                                    className="modal-box"
+                                    onClick={(e) => e.stopPropagation()}
+                                    style={{ maxWidth: 540, borderRadius: 20, pointerEvents: 'auto' }}
+                                  >
+                                    <div className="modal-header" style={{ padding: '1.25rem 1.5rem', background: '#FAFAFA', borderBottom: '1px solid var(--neutral-200)' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                                        <div style={{ width: 38, height: 38, borderRadius: 10, background: '#EFF6FF', color: '#1D4ED8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                          <Cloud size={20} />
+                                        </div>
+                                        <div>
+                                          <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--primary-navy-950)', margin: 0 }}>
+                                            Cloudflare R2 Bucket Settings
+                                          </h3>
+                                          <div style={{ fontSize: '0.76rem', color: 'var(--neutral-500)' }}>
+                                            Prescriptions & Invoice Storage Configuration
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setIsR2ConfigModalOpen(false)}
+                                        className="modal-close-btn"
+                                        style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                                      >
+                                        <X size={16} />
+                                      </button>
+                                    </div>
+
+                                    <form onSubmit={handleSaveR2ConfigSubmit} style={{ padding: '1.4rem' }}>
+                                      <div style={{ marginBottom: '1rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>BUCKET NAME *</label>
+                                        <input
+                                          type="text"
+                                          required
+                                          value={r2ConfigForm.bucketName}
+                                          onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, bucketName: e.target.value })}
+                                          className="form-control"
+                                        />
+                                      </div>
+
+                                      <div style={{ marginBottom: '1rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>CLOUDFLARE ACCOUNT ID *</label>
+                                        <input
+                                          type="text"
+                                          required
+                                          value={r2ConfigForm.accountId}
+                                          onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, accountId: e.target.value })}
+                                          className="form-control"
+                                        />
+                                      </div>
+
+                                      <div style={{ marginBottom: '1rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>PUBLIC CDN DOMAIN (FOR PRESCRIPTION / INVOICE URLS) *</label>
+                                        <input
+                                          type="url"
+                                          required
+                                          value={r2ConfigForm.publicDomain}
+                                          onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, publicDomain: e.target.value })}
+                                          className="form-control"
+                                        />
+                                      </div>
+
+                                      <div style={{ marginBottom: '1.25rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>S3 COMPATIBLE ENDPOINT</label>
+                                        <input
+                                          type="url"
+                                          value={r2ConfigForm.endpoint}
+                                          onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, endpoint: e.target.value })}
+                                          className="form-control"
+                                        />
+                                      </div>
+
+                                      <div style={{ marginBottom: '1.25rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>ACCESS KEY ID (API TOKEN KEY)</label>
+                                        <input
+                                          type="text"
+                                          value={r2ConfigForm.accessKeyId || ''}
+                                          onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, accessKeyId: e.target.value })}
+                                          className="form-control"
+                                        />
+                                      </div>
+
+                                      <div style={{ marginBottom: '1.25rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>SECRET ACCESS KEY (API TOKEN SECRET)</label>
+                                        <input
+                                          type="password"
+                                          value={r2ConfigForm.secretAccessKey || ''}
+                                          onChange={(e) => setR2ConfigForm({ ...r2ConfigForm, secretAccessKey: e.target.value })}
+                                          className="form-control"
+                                        />
+                                      </div>
+
+                                      <div style={{ display: 'flex', gap: '0.65rem', justifyContent: 'flex-end' }}>
+                                        <button type="button" onClick={() => setIsR2ConfigModalOpen(false)} className="btn btn-outline" style={{ borderRadius: 9999 }}>
+                                          Cancel
+                                        </button>
+                                        <button type="submit" className="btn btn-primary" style={{ borderRadius: 9999, fontWeight: 700 }}>
+                                          Save R2 Configuration
+                                        </button>
+                                      </div>
+                                    </form>
+                                  </div>
+                                </div>
+                              )
+                            }
+
+                            {/* 4. CLOUDFLARE DOCUMENT UPLOAD MODAL */}
+                            {
+                              isUploadModalOpen && (
+                                <div
+                                  className="modal-overlay"
+                                  onClick={() => setIsUploadModalOpen(false)}
+                                  style={{ zIndex: 999999, pointerEvents: 'auto' }}
+                                >
+                                  <div
+                                    className="modal-box"
+                                    onClick={(e) => e.stopPropagation()}
+                                    style={{ maxWidth: 500, borderRadius: 20, pointerEvents: 'auto' }}
+                                  >
+                                    <div className="modal-header" style={{ padding: '1.25rem 1.5rem', background: '#FAFAFA', borderBottom: '1px solid var(--neutral-200)' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                                        <div style={{ width: 38, height: 38, borderRadius: 10, background: '#F0FDF4', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                          <UploadCloud size={20} />
+                                        </div>
+                                        <div>
+                                          <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--primary-navy-950)', margin: 0 }}>
+                                            Upload to Cloudflare R2
+                                          </h3>
+                                          <div style={{ fontSize: '0.76rem', color: 'var(--neutral-500)' }}>
+                                            Add object to xpressnurse-storage bucket
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setIsUploadModalOpen(false)}
+                                        className="modal-close-btn"
+                                        style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                                      >
+                                        <X size={16} />
+                                      </button>
+                                    </div>
+
+                                    <form onSubmit={handleUploadDocumentSubmit} style={{ padding: '1.4rem' }}>
+                                      <div style={{ marginBottom: '1rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>STORAGE CATEGORY *</label>
+                                        <select
+                                          value={uploadForm.category}
+                                          onChange={(e) => setUploadForm({ ...uploadForm, category: e.target.value as StorageCategory })}
+                                          className="form-control"
+                                        >
+                                          <option value="prescriptions">Prescriptions (Patient Rx)</option>
+                                          <option value="invoices">Invoices & Receipts</option>
+                                          <option value="certificates">Nurse Registration Certificates</option>
+                                          <option value="teleconsult-rx">Doctor Teleconsult Orders</option>
+                                          <option value="lab-reports">Diagnostic & Lab Reports</option>
+                                        </select>
+                                      </div>
+
+                                      <div style={{ marginBottom: '1rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>SELECT DOCUMENT *</label>
+                                        <input
+                                          type="file"
+                                          accept=".pdf,image/png,image/jpeg,image/webp"
+                                          required
+                                          onChange={(e) => {
+                                            const file = e.target.files?.[0];
+                                            if (file) {
+                                              const reader = new FileReader();
+                                              reader.onload = () => {
+                                                setUploadForm(prev => ({
+                                                  ...prev,
+                                                  fileDataUrl: reader.result as string,
+                                                  fileSize: file.size,
+                                                  fileType: file.type || 'application/pdf',
+                                                  fileName: prev.fileName || file.name
+                                                }));
+                                              };
+                                              reader.readAsDataURL(file);
+                                            }
+                                          }}
+                                          className="form-control"
+                                          style={{ padding: '0.4rem' }}
+                                        />
+                                      </div>
+
+                                      <div style={{ marginBottom: '1rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>FILE NAME *</label>
+                                        <input
+                                          type="text"
+                                          required
+                                          placeholder="e.g. Rx_PatientName_Procedure.pdf"
+                                          value={uploadForm.fileName}
+                                          onChange={(e) => setUploadForm({ ...uploadForm, fileName: e.target.value })}
+                                          className="form-control"
+                                        />
+                                      </div>
+
+                                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
+                                        <div>
+                                          <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>PATIENT NAME</label>
+                                          <input
+                                            type="text"
+                                            placeholder="Patient Name"
+                                            value={uploadForm.patientName}
+                                            onChange={(e) => setUploadForm({ ...uploadForm, patientName: e.target.value })}
+                                            className="form-control"
+                                          />
+                                        </div>
+                                        <div>
+                                          <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>BOOKING REF ID</label>
+                                          <input
+                                            type="text"
+                                            placeholder="e.g. BK-1042"
+                                            value={uploadForm.bookingId}
+                                            onChange={(e) => setUploadForm({ ...uploadForm, bookingId: e.target.value })}
+                                            className="form-control"
+                                          />
+                                        </div>
+                                      </div>
+
+                                      <div style={{ marginBottom: '1.25rem' }}>
+                                        <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>DESCRIPTION / NOTES</label>
+                                        <textarea
+                                          rows={2}
+                                          placeholder="Clinical notes or description"
+                                          value={uploadForm.description}
+                                          onChange={(e) => setUploadForm({ ...uploadForm, description: e.target.value })}
+                                          className="form-control"
+                                        />
+                                      </div>
+
+                                      <div style={{ display: 'flex', gap: '0.65rem', justifyContent: 'flex-end' }}>
+                                        <button type="button" onClick={() => setIsUploadModalOpen(false)} className="btn btn-outline" style={{ borderRadius: 9999 }}>
+                                          Cancel
+                                        </button>
+                                        <button type="submit" className="btn btn-danger" style={{ borderRadius: 9999, fontWeight: 700 }}>
+                                          Upload to R2 Bucket
+                                        </button>
+                                      </div>
+                                    </form>
+                                  </div>
+                                </div>
+                              )
+                            }
+
+                            {/* ADMIN IN-APP CERTIFICATE VIEWER MODAL */}
+                            {
   adminCertModalOpen && adminCertModalNurse && (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 99999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
       <div style={{ background: '#FFFFFF', borderRadius: 16, width: '100%', maxWidth: 780, maxHeight: '92vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)' }}>
