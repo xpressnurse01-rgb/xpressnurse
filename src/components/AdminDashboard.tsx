@@ -98,6 +98,7 @@ import {
   cleanPatientFacingNotes,
   cleanPatientNameOnly,
   openPrintableInvoiceWindow,
+  generateInvoicePdfBlob,
   getPrescriptionStorageObject,
   syncDatabaseRecordsToStorage,
   formatSlotForBill
@@ -275,6 +276,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isInvoicePreviewModalOpen, setIsInvoicePreviewModalOpen] = useState(false);
   const [previewInvoice, setPreviewInvoice] = useState<InvoiceDetails | null>(null);
   const [invoiceModalTab, setInvoiceModalTab] = useState<'edit' | 'preview'>('edit');
+  const [isSendingInvoiceWhatsApp, setIsSendingInvoiceWhatsApp] = useState(false);
   const [customInvoicePatientSearch, setCustomInvoicePatientSearch] = useState('');
   const [isPatientSearchDropdownOpen, setIsPatientSearchDropdownOpen] = useState(false);
   const [adminCertModalOpen, setAdminCertModalOpen] = useState(false);
@@ -896,6 +898,74 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handlePrintCurrentInvoice = () => {
     if (previewInvoice) {
       openPrintableInvoiceWindow(previewInvoice);
+    }
+  };
+
+  const handleSendInvoiceToWhatsApp = async () => {
+    if (!previewInvoice) return;
+    const rawDigits = (previewInvoice.patientPhone || '').replace(/\D/g, '');
+    if (!rawDigits || rawDigits.length < 10) {
+      showToast('Enter a valid 10-digit patient phone number on the invoice before sending to WhatsApp.', 'error');
+      return;
+    }
+
+    const waPhone = rawDigits.length === 10
+      ? `91${rawDigits}`
+      : (rawDigits.length === 11 && rawDigits.startsWith('0'))
+        ? `91${rawDigits.slice(1)}`
+        : rawDigits;
+
+    setIsSendingInvoiceWhatsApp(true);
+    try {
+      const sanitizedInvoice: InvoiceDetails = {
+        ...previewInvoice,
+        notes: cleanPatientFacingNotes(previewInvoice.notes)
+      };
+
+      const { blob, fileName } = await generateInvoicePdfBlob(sanitizedInvoice);
+
+      // Download the generated PDF file so it is immediately ready to attach in WhatsApp
+      const pdfUrl = URL.createObjectURL(blob);
+      const downloadLink = document.createElement('a');
+      downloadLink.href = pdfUrl;
+      downloadLink.download = fileName;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      document.body.removeChild(downloadLink);
+      setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
+
+      const patientCleanName = cleanPatientNameOnly(sanitizedInvoice.patientName) || sanitizedInvoice.patientName || 'Patient';
+      const serviceSummary = sanitizedInvoice.items && sanitizedInvoice.items.length > 0
+        ? sanitizedInvoice.items.map((it) => `• ${it.description} (${it.quantity || 1} visit${(it.quantity || 1) > 1 ? 's' : ''}) - ₹${it.amount}`).join('\n')
+        : `• ${sanitizedInvoice.serviceTitle || 'Clinical Nursing Care'} - ₹${sanitizedInvoice.totalAmount}`;
+
+      const waMessage = [
+        `Hello ${patientCleanName},`,
+        '',
+        `Thank you for choosing *Xpress Nurse Hyderabad*. Please find your service invoice details below:`,
+        '',
+        `*Invoice No:* ${sanitizedInvoice.invoiceNumber}`,
+        `*Date:* ${sanitizedInvoice.invoiceDate}`,
+        `*Booking Ref:* ${sanitizedInvoice.bookingId}`,
+        `*Payment Status:* ${sanitizedInvoice.paymentStatus}`,
+        '',
+        `*Services:*`,
+        serviceSummary,
+        '',
+        `*Grand Total Payable:* ₹${sanitizedInvoice.totalAmount}`,
+        sanitizedInvoice.r2PublicUrl ? `\n*Digital Invoice Link:* ${sanitizedInvoice.r2PublicUrl}` : '',
+        '',
+        `_(Invoice PDF ${fileName} is attached)_`
+      ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === '')).join('\n');
+
+      const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(waMessage)}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+
+      showToast(`Downloaded ${fileName} & opened WhatsApp for +${waPhone}. Attach the PDF in chat and send!`);
+    } catch (err: any) {
+      showToast(err?.message || 'Could not generate PDF for WhatsApp.', 'error');
+    } finally {
+      setIsSendingInvoiceWhatsApp(false);
     }
   };
 
@@ -13924,6 +13994,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         >
                                           <Printer size={14} />
                                           <span>Print / Save PDF</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={handleSendInvoiceToWhatsApp}
+                                          disabled={isSendingInvoiceWhatsApp}
+                                          className="btn btn-whatsapp btn-sm"
+                                          style={{
+                                            borderRadius: 9999,
+                                            gap: '0.35rem',
+                                            fontWeight: 700,
+                                            background: 'linear-gradient(135deg, #25D366 0%, #128C7E 100%)',
+                                            color: '#FFFFFF',
+                                            border: 'none',
+                                            opacity: isSendingInvoiceWhatsApp ? 0.7 : 1,
+                                            cursor: isSendingInvoiceWhatsApp ? 'wait' : 'pointer'
+                                          }}
+                                          title="Download invoice PDF and open patient's WhatsApp chat"
+                                        >
+                                          <MessageCircle size={14} />
+                                          <span>{isSendingInvoiceWhatsApp ? 'Preparing PDF...' : 'Send to WhatsApp'}</span>
                                         </button>
                                         <button
                                           type="button"

@@ -9,6 +9,8 @@ import {
 } from '../types';
 
 import { AwsClient } from 'aws4fetch';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
 import { formatDateDDMMYY } from './dateUtils';
 
 // ============================================================================
@@ -1058,6 +1060,98 @@ export const openPrintableInvoiceWindow = (inv: InvoiceDetails): void => {
       win.document.open();
       win.document.write(html);
       win.document.close();
+    }
+  }
+};
+
+// Generate a real A4 PDF Blob from InvoiceDetails using the printable invoice layout
+export const generateInvoicePdfBlob = async (inv: InvoiceDetails): Promise<{ blob: Blob; fileName: string }> => {
+  const html = generatePrintableInvoiceHtml(inv);
+  const fileName = `${(inv.invoiceNumber || 'XpressNurse-Invoice').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.left = '-10000px';
+  iframe.style.top = '0';
+  iframe.style.width = '900px';
+  iframe.style.height = '1300px';
+  iframe.style.border = '0';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
+  document.body.appendChild(iframe);
+
+  try {
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc) {
+      throw new Error('Unable to initialize PDF renderer document.');
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    // Hide print/close toolbar
+    const noPrintEls = doc.querySelectorAll('.no-print');
+    noPrintEls.forEach((el) => {
+      (el as HTMLElement).style.display = 'none';
+    });
+
+    // Wait for images (e.g., logo) to load with a 1.5s safety timeout
+    const images = Array.from(doc.querySelectorAll('img'));
+    if (images.length > 0) {
+      await Promise.race([
+        Promise.all(
+          images.map(
+            (img) =>
+              img.complete
+                ? Promise.resolve()
+                : new Promise<void>((resolve) => {
+                    img.onload = () => resolve();
+                    img.onerror = () => resolve();
+                  })
+          )
+        ),
+        new Promise<void>((resolve) => setTimeout(resolve, 1500))
+      ]);
+    }
+
+    // Small tick for layout settle
+    await new Promise((resolve) => setTimeout(resolve, 120));
+
+    const targetEl = (doc.querySelector('.invoice-card') as HTMLElement) || doc.body;
+    const canvas = await html2canvas(targetEl, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#FFFFFF',
+      windowWidth: 900
+    });
+
+    const imgData = canvas.toDataURL('image/png');
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 8;
+    const contentWidth = pageWidth - margin * 2;
+    const contentHeight = (canvas.height * contentWidth) / canvas.width;
+
+    let heightLeft = contentHeight;
+    let position = margin;
+
+    pdf.addImage(imgData, 'PNG', margin, position, contentWidth, contentHeight);
+    heightLeft -= pageHeight - margin * 2;
+
+    while (heightLeft > 0) {
+      position = heightLeft - contentHeight + margin;
+      pdf.addPage();
+      pdf.addImage(imgData, 'PNG', margin, position, contentWidth, contentHeight);
+      heightLeft -= pageHeight - margin * 2;
+    }
+
+    const blob = pdf.output('blob');
+    return { blob, fileName };
+  } finally {
+    if (iframe.parentNode) {
+      iframe.parentNode.removeChild(iframe);
     }
   }
 };
