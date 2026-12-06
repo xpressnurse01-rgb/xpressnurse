@@ -273,10 +273,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isRefreshingDb, setIsRefreshingDb] = useState(false);
 
   // Modals
-  const [isInvoicePreviewModalOpen, setIsInvoicePreviewModalOpen] = useState(false);
-  const [previewInvoice, setPreviewInvoice] = useState<InvoiceDetails | null>(null);
-  const [invoiceModalTab, setInvoiceModalTab] = useState<'edit' | 'preview'>('edit');
+  const [isInvoicePreviewModalOpen, setIsInvoicePreviewModalOpen] = useState<boolean>(() => {
+    try {
+      const saved = sessionStorage.getItem('xn_custom_invoice_draft');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return Boolean(parsed?.open && parsed?.invoice);
+      }
+    } catch { }
+    return false;
+  });
+  const [previewInvoice, setPreviewInvoice] = useState<InvoiceDetails | null>(() => {
+    try {
+      const saved = sessionStorage.getItem('xn_custom_invoice_draft');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return parsed?.invoice || null;
+      }
+    } catch { }
+    return null;
+  });
+  const [invoiceModalTab, setInvoiceModalTab] = useState<'edit' | 'preview'>(() => {
+    try {
+      const saved = sessionStorage.getItem('xn_custom_invoice_draft');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return parsed?.tab === 'preview' ? 'preview' : 'edit';
+      }
+    } catch { }
+    return 'edit';
+  });
   const [isSendingInvoiceWhatsApp, setIsSendingInvoiceWhatsApp] = useState(false);
+
+  // Persist custom invoice draft across accidental back/navigation so entered fields are never lost
+  useEffect(() => {
+    try {
+      if (isInvoicePreviewModalOpen && previewInvoice) {
+        sessionStorage.setItem('xn_custom_invoice_draft', JSON.stringify({
+          open: true,
+          tab: invoiceModalTab,
+          invoice: previewInvoice
+        }));
+      } else if (!isInvoicePreviewModalOpen) {
+        sessionStorage.removeItem('xn_custom_invoice_draft');
+      }
+    } catch { }
+  }, [isInvoicePreviewModalOpen, previewInvoice, invoiceModalTab]);
+
+  // Intercept browser/device Back button while Custom Invoice Modal is open so data is never erased
+  useEffect(() => {
+    if (!isInvoicePreviewModalOpen) return;
+    if (!window.history.state?.xnInvoiceModal) {
+      window.history.pushState({ xnInvoiceModal: true }, '', window.location.href);
+    }
+    const onPopState = () => {
+      if (invoiceModalTab === 'preview') {
+        setInvoiceModalTab('edit');
+        window.history.pushState({ xnInvoiceModal: true }, '', window.location.href);
+      } else {
+        setIsInvoicePreviewModalOpen(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isInvoicePreviewModalOpen, invoiceModalTab]);
   const [customInvoicePatientSearch, setCustomInvoicePatientSearch] = useState('');
   const [isPatientSearchDropdownOpen, setIsPatientSearchDropdownOpen] = useState(false);
   const [adminCertModalOpen, setAdminCertModalOpen] = useState(false);
@@ -915,6 +975,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ? `91${rawDigits.slice(1)}`
         : rawDigits;
 
+    // Open target tab synchronously on click so popup blockers never block WhatsApp after PDF generation
+    const waWin = window.open('about:blank', '_blank');
+
     setIsSendingInvoiceWhatsApp(true);
     try {
       const sanitizedInvoice: InvoiceDetails = {
@@ -924,7 +987,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       const { blob, fileName } = await generateInvoicePdfBlob(sanitizedInvoice);
 
-      // Download the generated PDF file so it is immediately ready to attach in WhatsApp
+      // Download the generated PDF file on the device
       const pdfUrl = URL.createObjectURL(blob);
       const downloadLink = document.createElement('a');
       downloadLink.href = pdfUrl;
@@ -934,35 +997,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       document.body.removeChild(downloadLink);
       setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
 
-      const patientCleanName = cleanPatientNameOnly(sanitizedInvoice.patientName) || sanitizedInvoice.patientName || 'Patient';
-      const serviceSummary = sanitizedInvoice.items && sanitizedInvoice.items.length > 0
-        ? sanitizedInvoice.items.map((it) => `• ${it.description} (${it.quantity || 1} visit${(it.quantity || 1) > 1 ? 's' : ''}) - ₹${it.amount}`).join('\n')
-        : `• ${sanitizedInvoice.serviceTitle || 'Clinical Nursing Care'} - ₹${sanitizedInvoice.totalAmount}`;
+      // Open WhatsApp directly to the patient's number (no text info dump)
+      const waUrl = `https://wa.me/${waPhone}`;
+      if (waWin && !waWin.closed) {
+        waWin.location.href = waUrl;
+      } else {
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+      }
 
-      const waMessage = [
-        `Hello ${patientCleanName},`,
-        '',
-        `Thank you for choosing *Xpress Nurse Hyderabad*. Please find your service invoice details below:`,
-        '',
-        `*Invoice No:* ${sanitizedInvoice.invoiceNumber}`,
-        `*Date:* ${sanitizedInvoice.invoiceDate}`,
-        `*Booking Ref:* ${sanitizedInvoice.bookingId}`,
-        `*Payment Status:* ${sanitizedInvoice.paymentStatus}`,
-        '',
-        `*Services:*`,
-        serviceSummary,
-        '',
-        `*Grand Total Payable:* ₹${sanitizedInvoice.totalAmount}`,
-        sanitizedInvoice.r2PublicUrl ? `\n*Digital Invoice Link:* ${sanitizedInvoice.r2PublicUrl}` : '',
-        '',
-        `_(Invoice PDF ${fileName} is attached)_`
-      ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === '')).join('\n');
+      // On mobile/supported browsers that allow native file sharing, also trigger native PDF share sheet
+      const pdfFile = new File([blob], fileName, { type: 'application/pdf' });
+      if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        try {
+          await navigator.share({
+            files: [pdfFile],
+            title: fileName
+          });
+        } catch {
+          // User cancelled share sheet or desktop fallback already opened wa.me
+        }
+      }
 
-      const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(waMessage)}`;
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
-
-      showToast(`Downloaded ${fileName} & opened WhatsApp for +${waPhone}. Attach the PDF in chat and send!`);
+      showToast(`PDF downloaded (${fileName}) & WhatsApp opened for +${waPhone}. Attach the PDF in chat and send!`);
     } catch (err: any) {
+      if (waWin && !waWin.closed) waWin.close();
       showToast(err?.message || 'Could not generate PDF for WhatsApp.', 'error');
     } finally {
       setIsSendingInvoiceWhatsApp(false);
