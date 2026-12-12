@@ -129,8 +129,6 @@ export function NurseEarningsModal({ nurse, automaticReceived, automaticPending,
           {verification === 'checking' && <p role="status">Checking admin access…</p>}
           {verification === 'needed' && (
             <form onSubmit={handleVerify} style={{ background: '#F8FAFC', borderRadius: 8, padding: '0.75rem', marginBottom: '1rem' }}>
-              <strong>Verify admin access</strong>
-              <p style={{ color: '#475569', fontSize: '0.85rem', margin: '0.35rem 0 0.65rem' }}>Enter the email and password for your verified admin account.</p>
               <label className="form-label" htmlFor="payout-admin-email">Email</label>
               <input className="form-control" id="payout-admin-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
               <label className="form-label" htmlFor="payout-admin-password" style={{ marginTop: '0.5rem' }}>Password</label>

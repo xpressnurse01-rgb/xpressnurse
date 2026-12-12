@@ -19,6 +19,7 @@ BEGIN
       ('bookings', 'created_at', 'idx_bookings_created_at', ' DESC', 0),
       ('leads', 'submitted_at', 'idx_leads_submitted_at', ' DESC', 0),
       ('consultations', 'requested_at', 'idx_consultations_requested_at', ' DESC', 0),
+      ('audit_logs', 'created_at', 'idx_audit_logs_created_at', ' DESC', 0),
       ('nurses', 'created_at', 'idx_nurses_created_at', ' DESC NULLS LAST', 1)
     ) AS targets(table_name, column_name, index_name, sort_sql, sort_option)
   LOOP
@@ -58,5 +59,5 @@ JOIN pg_namespace AS table_schema ON table_schema.oid = table_relation.relnamesp
 LEFT JOIN pg_index AS idx ON idx.indrelid = table_relation.oid
 LEFT JOIN pg_class AS index_relation ON index_relation.oid = idx.indexrelid
 WHERE table_schema.nspname = 'public'
-  AND table_relation.relname IN ('bookings', 'leads', 'consultations', 'nurses', 'nurse_earnings_history', 'app_users')
+  AND table_relation.relname IN ('bookings', 'leads', 'consultations', 'nurses', 'nurse_earnings_history', 'app_users', 'audit_logs')
 ORDER BY table_relation.relname, index_relation.relname;
