@@ -128,6 +128,7 @@ export async function authenticateUserSecure(
 
   if (expectedRole === 'admin') {
     try {
+      console.log('[Auth] Admin PIN bridge invoked for', cleanId);
       const { data, error } = await supabase.functions.invoke('admin-pin-login', {
         body: { email: cleanId, pin: cleanSecret }
       });
@@ -161,7 +162,8 @@ export async function authenticateUserSecure(
       }
       clearFailedAttempts(cleanId);
       return { success: true, user: admin, message: 'Signed in as administrator.' };
-    } catch {
+    } catch (error) {
+      console.error('[Auth] Admin PIN bridge failed:', error);
       const attempt = recordFailedAttempt(cleanId);
       return {
         success: false,

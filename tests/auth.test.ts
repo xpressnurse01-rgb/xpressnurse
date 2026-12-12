@@ -74,7 +74,11 @@ describe('Admin login and payout access', () => {
     vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session }, error: null });
     const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: null, error: null } as Awaited<ReturnType<typeof supabase.rpc>>);
 
-    await expect(authenticateUserSecure(email, '1234', 'admin')).resolves.toMatchObject({
+    const loginResult = await authenticateUserSecure(email, '1234', 'admin');
+    console.log('PIN login result:', loginResult);
+    console.log('PIN invoke mock:', invoke.mock.results);
+    console.log('PIN session mock:', vi.mocked(supabase.auth.setSession).mock.results);
+    expect(loginResult).toMatchObject({
       success: true, user: { id: 'admin-id', role: 'admin' }
     });
     await dbRecordNurseEarningsChange('nurse-id', {
