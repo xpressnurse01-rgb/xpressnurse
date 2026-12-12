@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Booking,
   NurseProfile,
+  NurseEarningsChange,
   HyderabadArea,
   NurseLead,
   Coupon,
@@ -76,6 +77,7 @@ import { getSafeBlobUrl, HYDERABAD_AREAS } from './NurseDashboard';
 import { formatDateDDMMYY, formatDateTimeDDMMYY, formatTimeOnly } from '../lib/dateUtils';
 import {
   calculateNurseMetrics,
+  normalizePhone10,
   deduplicateBookings,
   deduplicateLeads,
   findMatchingNurseForLead,
@@ -83,6 +85,7 @@ import {
   findMatchingBookingForPatientLead,
   findMatchingLeadForPatientBooking
 } from '../lib/nurseCalculations';
+import { isNurseApproved as isNurseApprovedStatus, resolveNurseStatus } from '../lib/nurseStatus';
 import {
   getCloudflareConfig,
   saveCloudflareConfig,
@@ -103,7 +106,7 @@ import {
   syncDatabaseRecordsToStorage,
   formatSlotForBill
 } from '../lib/cloudflareStorage';
-import { dbUpdateBooking, dbUpdateNurseById } from '../lib/supabase';
+import { dbUpdateBooking, dbUpdateNurseById, supabase } from '../lib/supabase';
 
 interface AdminDashboardProps {
   bookings: Booking[];
@@ -126,6 +129,7 @@ interface AdminDashboardProps {
   // Nurses CRUD
   onCreateNurse?: (nurse: NurseProfile) => Promise<void>;
   onUpdateNurseRecord?: (id: string, updates: Partial<NurseProfile>) => Promise<void>;
+  onSaveNurseEarnings?: (id: string, change: NurseEarningsChange) => Promise<void>;
   onDeleteNurse?: (id: string) => Promise<void>;
   // Leads CRUD
   onCreateLead?: (lead: NurseLead) => Promise<void>;
@@ -222,6 +226,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onDeleteBooking,
   onCreateNurse,
   onUpdateNurseRecord,
+  onSaveNurseEarnings,
   onDeleteNurse,
   onCreateLead,
   onUpdateLead,
@@ -2074,7 +2079,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       'Nurse Converted (Nurse Conv)',
       'Total Ref Done',
       'Referral Points',
-      'Earnings Paid (INR)',
+      'Earnings Received (INR)',
       'Earnings Pending (INR)',
       'Total Earnings (INR)'
     ];
@@ -2106,9 +2111,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         m.nurseConvertedCount,
         m.convertedLeadsCount,
         m.totalPoints,
-        m.completedVisitsEarnings,
-        m.referralEarnings,
-        m.totalMoney
+        m.receivedEarnings,
+        m.pendingEarnings,
+        m.receivedEarnings + m.pendingEarnings
       ];
     });
     const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -2197,7 +2202,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [nurseSkillFilter, setNurseSkillFilter] = useState<string>('all');
   const [copiedRefCodeId, setCopiedRefCodeId] = useState<string | null>(null);
   const [isNurseModalOpen, setIsNurseModalOpen] = useState(false);
+  const [isSavingNurse, setIsSavingNurse] = useState(false);
+  const [isSavingEarnings, setIsSavingEarnings] = useState(false);
+  const [earningsReason, setEarningsReason] = useState('');
+  const [settlementAmount, setSettlementAmount] = useState('');
   const [editingNurse, setEditingNurse] = useState<NurseProfile | null>(null);
+  const editingNurseMetrics = useMemo(() => editingNurse ? calculateNurseMetrics(editingNurse, bookings, leads, services, nurses) : null,
+    [editingNurse, bookings, leads, services, nurses]);
   const [nurseForm, setNurseForm] = useState({
     id: '',
     name: '',
@@ -2225,10 +2236,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     nurseConverted: 0,
     totalReferrals: 0,
     pointsEarned: 1000,
-    referralEarningsRupees: 0,
-    totalPayout: 0,
-    earningsPaid: 0,
-    earningsPending: 0,
+    receivedEarningsOverride: '',
+    pendingEarningsOverride: '',
     currentlyWorkingAt: '',
     readyForHomeVisit: true,
     certificateUrl: '',
@@ -2264,10 +2273,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       nurseConverted: 0,
       totalReferrals: 0,
       pointsEarned: 1000,
-      referralEarningsRupees: 0,
-      totalPayout: 0,
-      earningsPaid: 0,
-      earningsPending: 0,
+      receivedEarningsOverride: '',
+      pendingEarningsOverride: '',
       avatarUrl: '',
       currentlyWorkingAt: '',
       readyForHomeVisit: true,
@@ -2280,6 +2287,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleOpenEditNurseModal = (n: NurseProfile) => {
     setEditingNurse(n);
+    setEarningsReason('');
+    setSettlementAmount('');
     const nursePhoneDigits = (n.phone || '').replace(/\D/g, '');
     const nurseLast10 = nursePhoneDigits.length >= 10 ? nursePhoneDigits.slice(-10) : nursePhoneDigits;
     const existingUser = appUsers.find((u) => {
@@ -2308,7 +2317,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       mandal: n.mandal || '',
       village: n.village || '',
       skills: Array.isArray(n.skills) ? n.skills : [],
-      status: n.status || 'Active',
+      status: resolveNurseStatus(n.status, undefined, n.certificateVerified),
       certificateVerified: !!n.certificateVerified,
       rating: n.rating || 0,
       pin: (n.pin && n.pin.trim() !== '') ? n.pin.trim() : (existingUser?.pin ? String(existingUser.pin).trim() : ''),
@@ -2320,10 +2329,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       nurseConverted: m.nurseConvertedCount,
       totalReferrals: m.totalLeadsCount,
       pointsEarned: m.totalPoints,
-      referralEarningsRupees: m.referralEarnings,
-      totalPayout: m.totalMoney,
-      earningsPaid: Number(n.earningsPaid) || 0,
-      earningsPending: m.completedVisitsEarnings,
+      receivedEarningsOverride: n.receivedEarningsOverride?.toString() ?? '',
+      pendingEarningsOverride: n.pendingEarningsOverride?.toString() ?? '',
       avatarUrl: n.avatarUrl || '',
       currentlyWorkingAt: n.currentlyWorkingAt || '',
       readyForHomeVisit: n.readyForHomeVisit !== false,
@@ -2334,17 +2341,80 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setIsNurseModalOpen(true);
   };
 
+  const receivedOverride = nurseForm.receivedEarningsOverride === '' ? null : Number(nurseForm.receivedEarningsOverride);
+  const pendingOverride = nurseForm.pendingEarningsOverride === '' ? null : Number(nurseForm.pendingEarningsOverride);
+  const hasEarningsChanges = Boolean(editingNurse && (
+    receivedOverride !== (editingNurse.receivedEarningsOverride ?? null) ||
+    pendingOverride !== (editingNurse.pendingEarningsOverride ?? null)
+  ));
+
+  const handlePrepareSettlement = () => {
+    if (!editingNurseMetrics) return;
+    const amount = Number(settlementAmount);
+    const received = receivedOverride ?? editingNurseMetrics.totalMoney;
+    const pending = pendingOverride ?? editingNurseMetrics.automaticPendingEarnings;
+    if (!/^(?:\d+)(?:\.\d{1,2})?$/.test(settlementAmount) || amount <= 0 || amount > pending) {
+      showToast('Enter a settlement amount greater than zero and within pending earnings.', 'error');
+      return;
+    }
+    setNurseForm({
+      ...nurseForm,
+      receivedEarningsOverride: (received + amount).toFixed(2),
+      pendingEarningsOverride: (pending - amount).toFixed(2)
+    });
+    setSettlementAmount('');
+  };
+
+  const handleSaveNurseEarnings = async () => {
+    if (!editingNurse || !editingNurseMetrics || !onSaveNurseEarnings || !hasEarningsChanges || isSavingEarnings) return;
+    const reason = earningsReason.trim();
+    if (!reason || reason.length > 500) {
+      showToast('Enter a reason for the earnings change.', 'error');
+      return;
+    }
+    if ([nurseForm.receivedEarningsOverride, nurseForm.pendingEarningsOverride].some((amount) =>
+      amount !== '' && (!/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) > 999999999.99)
+    )) {
+      showToast('Enter valid, non-negative earnings amounts with up to two decimal places.', 'error');
+      return;
+    }
+
+    setIsSavingEarnings(true);
+    try {
+      await onSaveNurseEarnings(editingNurse.id, {
+        received: receivedOverride,
+        pending: pendingOverride,
+        previousReceived: editingNurse.receivedEarningsOverride ?? null,
+        previousPending: editingNurse.pendingEarningsOverride ?? null,
+        automaticReceived: editingNurseMetrics.totalMoney,
+        automaticPending: editingNurseMetrics.automaticPendingEarnings,
+        reason
+      });
+      setEditingNurse({ ...editingNurse, receivedEarningsOverride: receivedOverride, pendingEarningsOverride: pendingOverride });
+      setEarningsReason('');
+      showToast('Earnings saved. The nurse can see the reason in the ledger.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not save the earnings change.', 'error');
+    } finally {
+      setIsSavingEarnings(false);
+    }
+  };
+
   const handleSaveNurseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingNurse || isSavingEarnings) return;
+    if (hasEarningsChanges) {
+      showToast('Save the earnings change and its reason before updating the nurse profile.', 'error');
+      return;
+    }
     if (!nurseForm.name.trim() || !nurseForm.phone.trim() || !nurseForm.email.trim()) {
       showToast('Name, phone, and email are required.', 'error');
       return;
     }
     const cleanPhone = nurseForm.phone.replace(/\D/g, '') || nurseForm.phone.trim();
     const nonHydLoc = [nurseForm.village.trim(), nurseForm.mandal.trim(), nurseForm.district.trim(), nurseForm.city].filter(Boolean).join(', ');
-    const hasCertDoc = Boolean(nurseForm.certificateUrl?.trim() || editingNurse?.certificateUrl);
-    const isVerifiedNow = Boolean(nurseForm.certificateVerified || hasCertDoc || nurseForm.status === 'Active');
-    const nursePayload: NurseProfile = {
+    const isVerifiedNow = isNurseApprovedStatus(nurseForm.status, nurseForm.certificateVerified);
+    const nursePayload: Omit<NurseProfile, 'referralEarningsRupees'> = {
       id: editingNurse ? editingNurse.id : nurseForm.id,
       name: nurseForm.name.trim(),
       phone: cleanPhone,
@@ -2354,12 +2424,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       serviceArea: nurseForm.serviceArea.trim() || (nurseForm.city !== 'Hyderabad' && nurseForm.district.trim() ? nonHydLoc : nurseForm.city),
       maritalStatus: nurseForm.maritalStatus,
       city: nurseForm.city,
-      district: nurseForm.city !== 'Hyderabad' ? (nurseForm.district.trim() || undefined) : 'Hyderabad',
-      mandal: nurseForm.city !== 'Hyderabad' ? (nurseForm.mandal.trim() || undefined) : undefined,
-      village: nurseForm.city !== 'Hyderabad' ? (nurseForm.village.trim() || undefined) : undefined,
+      district: nurseForm.city !== 'Hyderabad' ? nurseForm.district.trim() : 'Hyderabad',
+      mandal: nurseForm.city !== 'Hyderabad' ? nurseForm.mandal.trim() : '',
+      village: nurseForm.city !== 'Hyderabad' ? nurseForm.village.trim() : '',
       skills: nurseForm.skills || [],
       pin: nurseForm.pin.trim() || undefined,
-      status: (isVerifiedNow ? 'Active' : (nurseForm.status as 'Active' | 'Pending Verification' | 'On Leave')) || 'Active',
+      status: nurseForm.status,
       totalLeads: Number(nurseForm.totalLeads) || 0,
       convertedLeads: Number(nurseForm.convertedLeads) || 0,
       patientLeads: Number(nurseForm.patientLeads) || 0,
@@ -2368,11 +2438,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       nurseConverted: Number(nurseForm.nurseConverted) || 0,
       totalReferrals: Number(nurseForm.totalReferrals) || Number(nurseForm.totalLeads) || 0,
       pointsEarned: Number(nurseForm.pointsEarned) || 0,
-      referralEarningsRupees: Number(nurseForm.referralEarningsRupees) || 0,
-      totalPayout: Number(nurseForm.totalPayout) || 0,
-      total_payout: Number(nurseForm.totalPayout) || 0,
-      earningsPaid: Number(nurseForm.earningsPaid) || 0,
-      earningsPending: Number(nurseForm.earningsPending) || 0,
       rating: Number(nurseForm.rating) || 0,
       avatarUrl: nurseForm.avatarUrl || (editingNurse ? editingNurse.avatarUrl : undefined),
       currentlyWorkingAt: nurseForm.currentlyWorkingAt?.trim() || undefined,
@@ -2384,22 +2449,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       readyForHomeVisit: nurseForm.readyForHomeVisit !== false
     };
 
-    if (editingNurse && onUpdateNurseRecord) {
-      await onUpdateNurseRecord(editingNurse.id, nursePayload);
-      try {
-        await dbUpdateNurseById(editingNurse.id, nursePayload);
-      } catch { }
-      broadcastRealtimeUpdate('NURSE_UPDATE', nursePayload);
-      // Also update app_user pin and details if exists
-      if (onUpdateAppUser) {
-        const u = appUsers.find((x) => x.id === editingNurse.id || x.phone === editingNurse.phone || (x.email && x.email.toLowerCase() === editingNurse.email.toLowerCase()));
-        if (u) {
-          await onUpdateAppUser(u.id, {
-            pin: nurseForm.pin.trim() || u.pin,
+    setIsSavingNurse(true);
+    try {
+      if (editingNurse && onUpdateNurseRecord) {
+        const changedFields = (Object.keys(nursePayload) as (keyof typeof nursePayload)[]).filter((field) =>
+          field !== 'id' && JSON.stringify(nursePayload[field]) !== JSON.stringify(editingNurse[field])
+        );
+        const updates: Partial<NurseProfile> = Object.fromEntries(changedFields.map((field) => [field, nursePayload[field]]));
+        if (changedFields.length > 0) await onUpdateNurseRecord(editingNurse.id, updates);
+
+        const account = appUsers.find((user) => user.id === editingNurse.id) || appUsers.find((user) =>
+          user.role === 'nurse' && (
+            (user.phone && cleanPhone && normalizePhone10(user.phone) === normalizePhone10(editingNurse.phone)) ||
+            (user.email && editingNurse.email && user.email.toLowerCase() === editingNurse.email.toLowerCase())
+          )
+        );
+        if (account && onUpdateAppUser) {
+          const pin = nurseForm.pin.trim();
+          const pinUpdate = pin && pin !== account.pin ? { pin } : {};
+          if (account.id !== editingNurse.id && Object.keys(updates).length > 0) {
+            const accountUpdates = {
+              ...pinUpdate,
+              name: updates.name,
+              phone: updates.phone,
+              email: updates.email,
+              identifier: updates.email?.toLowerCase(),
+              designation: updates.qualification,
+              serviceArea: updates.serviceArea,
+              status: updates.status,
+              experienceYears: updates.experienceYears,
+              certificateUrl: updates.certificateUrl,
+              maritalStatus: updates.maritalStatus,
+              city: updates.city,
+              district: updates.district,
+              mandal: updates.mandal,
+              village: updates.village,
+              skills: updates.skills
+            };
+            const changedAccountFields = Object.entries(accountUpdates).filter(([, value]) => value !== undefined);
+            if (changedAccountFields.length > 0) await onUpdateAppUser(account.id, Object.fromEntries(changedAccountFields));
+          } else if (pinUpdate.pin) {
+            await onUpdateAppUser(account.id, pinUpdate);
+          }
+        }
+        showToast(`Nurse ${nursePayload.name} updated in Supabase!`);
+      } else if (onCreateNurse) {
+        await onCreateNurse({ ...nursePayload, referralEarningsRupees: 0 });
+        if (onCreateAppUser) {
+          await onCreateAppUser({
+            id: nursePayload.id,
             name: nursePayload.name,
+            role: 'nurse',
+            identifier: nursePayload.email,
+            pin: nurseForm.pin.trim() || '',
             phone: cleanPhone,
             email: nursePayload.email,
-            identifier: nursePayload.email.toLowerCase(),
+            designation: nursePayload.qualification,
             serviceArea: nursePayload.serviceArea,
             status: nursePayload.status,
             experienceYears: nursePayload.experienceYears,
@@ -2412,35 +2517,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             skills: nursePayload.skills
           });
         }
+        showToast(`Nurse ${nursePayload.name} registered and live in Supabase!`);
       }
-      showToast(`Nurse ${nursePayload.name} updated in Supabase!`);
-    } else if (onCreateNurse) {
-      await onCreateNurse(nursePayload);
-      if (onCreateAppUser) {
-        await onCreateAppUser({
-          id: nursePayload.id,
-          name: nursePayload.name,
-          role: 'nurse',
-          identifier: nursePayload.email,
-          pin: nurseForm.pin.trim() || '',
-          phone: cleanPhone,
-          email: nursePayload.email,
-          designation: nursePayload.qualification,
-          serviceArea: nursePayload.serviceArea,
-          status: nursePayload.status,
-          experienceYears: nursePayload.experienceYears,
-          certificateUrl: nursePayload.certificateUrl,
-          maritalStatus: nursePayload.maritalStatus,
-          city: nursePayload.city,
-          district: nursePayload.district,
-          mandal: nursePayload.mandal,
-          village: nursePayload.village,
-          skills: nursePayload.skills
-        });
-      }
-      showToast(`Nurse ${nursePayload.name} registered and live in Supabase!`);
+      setIsNurseModalOpen(false);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not save the nurse record. Please try again.', 'error');
+    } finally {
+      setIsSavingNurse(false);
     }
-    setIsNurseModalOpen(false);
   };
 
   const handleDeleteNurseClick = (n: NurseProfile) => {
@@ -2480,7 +2564,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
     const refName = refNurse?.name || nurse.referredByNurseName || matchLead?.nurseName || (referrerId ? `Nurse (${referrerId})` : null);
     const isReferred = Boolean(referrerId || refName || nurse.referredByNurseId || nurse.referredByNurseName || matchLead?.nurseId);
-    const isApproved = Boolean(nurse.certificateVerified || (nurse.status === 'Active') || (matchLead && (matchLead.status === 'Approved' || matchLead.status === 'Converted')));
+    const isApproved = isNurseApprovedStatus(nurse.status, nurse.certificateVerified);
 
     return {
       isReferred,
@@ -3583,7 +3667,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             className="btn btn-sm btn-outline"
-            onClick={() => {
+            onClick={async () => {
               try {
                 sessionStorage.removeItem('xn_auth_user');
                 sessionStorage.removeItem('xn_auth_user_admin');
@@ -3592,6 +3676,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 if (legacy && legacy.includes('"role":"admin"')) {
                   localStorage.removeItem('xn_auth_user');
                 }
+                await supabase.auth.signOut({ scope: 'local' });
                 window.location.href = '/login?portal=admin';
               } catch { }
             }}
@@ -5016,8 +5101,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <th>Experience</th>
                           <th>Visits & Referrals (Ref Done)</th>
                           <th>Points</th>
-                          <th>Duty & Ref Earnings</th>
-                          <th>Total Payout (₹)</th>
+                          <th>Received Amount (₹)</th>
+                          <th>Pending Earnings (₹)</th>
                           <th>Verification</th>
                           <th style={{ textAlign: 'right' }}>Actions</th>
                         </tr>
@@ -5418,61 +5503,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   </button>
                                 </div>
                               </td>
-                              <td>
-                                <div>
-                                  <span style={{ fontSize: '0.8rem', color: '#047857', fontWeight: 800 }}>₹{m.completedVisitsEarnings}</span> <span style={{ fontSize: '0.72rem', color: '#64748B' }}>(70% duty)</span>
-                                </div>
-                                <div style={{ fontSize: '0.74rem', color: '#0284C7', fontWeight: 700, marginTop: '1px' }}>
-                                  + ₹{m.referralEarnings} <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 500 }}>(10% ref)</span>
-                                </div>
+                              <td style={{ color: '#047857', fontWeight: 800 }}>
+                                ₹{m.receivedEarnings.toLocaleString('en-IN')}
                               </td>
-                              <td>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                  <strong style={{ color: '#059669', fontSize: '0.92rem' }}>₹{m.totalMoney}</strong>
-                                  <button
-                                    type="button"
-                                    onClick={async (e) => {
-                                      e.stopPropagation();
-                                      const added = prompt(`Adjust referral cash for ${n.name} (enter ₹ amount, e.g. 100, 500, or -100):`, '100');
-                                      if (added !== null) {
-                                        const num = parseInt(added, 10);
-                                        if (!isNaN(num) && num !== 0) {
-                                          const nextCash = Math.max(0, (n.referralEarningsRupees || 0) + num);
-                                          await onUpdateNurseRecord?.(n.id, { referralEarningsRupees: nextCash });
-                                          showToast(`Updated ${n.name}'s referral cash to ₹${nextCash}!`);
-                                        }
-                                      }
-                                    }}
-                                    title="Quick Adjust Referral Cash"
-                                    style={{
-                                      background: '#ECFDF5',
-                                      border: '1px solid #A7F3D0',
-                                      color: '#059669',
-                                      borderRadius: 4,
-                                      padding: '2px 6px',
-                                      fontSize: '0.68rem',
-                                      fontWeight: 800,
-                                      cursor: 'pointer'
-                                    }}
-                                  >
-                                    +₹
-                                  </button>
-                                </div>
+                              <td style={{ color: '#92400E', fontWeight: 800 }}>
+                                ₹{m.pendingEarnings.toLocaleString('en-IN')}
                               </td>
                               <td>
                                 {(() => {
-                                  const matchLead = findMatchingLeadForNurse(n, leads);
-                                  const isNurseApproved = Boolean(n.certificateVerified || (matchLead && (matchLead.status === 'Approved' || matchLead.status === 'Converted')));
+                                  const isNurseApproved = isNurseApprovedStatus(n.status, n.certificateVerified);
 
                                   return (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-start' }}>
                                       {isNurseApproved ? (
                                         <span className="status-pill success" style={{ fontSize: '0.72rem', padding: '2px 8px' }}>
-                                          ✓ Verified Certificate
+                                          Approved
                                         </span>
                                       ) : (
-                                        <span className="status-pill warning" style={{ fontSize: '0.72rem', padding: '2px 8px' }}>
-                                          ⏳ Pending Review
+                                        <span className={`status-pill ${n.status === 'Rejected' ? 'danger' : 'warning'}`} style={{ fontSize: '0.72rem', padding: '2px 8px' }}>
+                                          {n.status}
                                         </span>
                                       )}
 
@@ -10263,7 +10312,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div
           className="modal-overlay"
           data-lenis-prevent="true"
-          onClick={() => setIsNurseModalOpen(false)}
+          onClick={() => { if (!isSavingNurse && !isSavingEarnings) setIsNurseModalOpen(false); }}
           style={{ zIndex: 99999, pointerEvents: 'auto' }}
         >
           <div
@@ -10287,6 +10336,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
               <button
                 onClick={() => setIsNurseModalOpen(false)}
+                disabled={isSavingNurse || isSavingEarnings}
                 style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
               >
                 <X size={17} />
@@ -10453,15 +10503,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </datalist>
                 </div>
                 <div>
-                  <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700 }}>ROSTER STATUS</label>
+                  <label className="form-label" htmlFor="nurse-approval-status" style={{ fontSize: '0.78rem', fontWeight: 700 }}>NURSE STATUS</label>
                   <select
+                    id="nurse-approval-status"
                     className="form-control"
                     value={nurseForm.status}
-                    onChange={(e) => setNurseForm({ ...nurseForm, status: e.target.value })}
+                    onChange={(e) => {
+                      const status = e.target.value;
+                      setNurseForm({ ...nurseForm, status, certificateVerified: isNurseApprovedStatus(status, nurseForm.certificateVerified) });
+                    }}
                   >
-                    <option value="Active">Active (Available for routing)</option>
+                    <option value="Active">Approved</option>
+                    <option value="Pending Verification">Pending</option>
+                    <option value="Rejected">Rejected</option>
                     <option value="On-Duty">On-Duty (Currently on visit)</option>
                     <option value="Off-Duty">Off-Duty (Unavailable)</option>
+                    <option value="On Leave">On Leave</option>
+                    {!['Active', 'Pending Verification', 'Rejected', 'On-Duty', 'Off-Duty', 'On Leave'].includes(nurseForm.status) && (
+                      <option value={nurseForm.status}>{nurseForm.status}</option>
+                    )}
                   </select>
                 </div>
               </div>
@@ -10760,80 +10820,63 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     style={{ fontWeight: 800, color: '#B45309', background: '#FEF3C7', borderColor: '#FDE68A' }}
                   />
                 </div>
-                <div>
-                  <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#047857' }}>
-                    REFERRAL CASH EARNINGS (₹ RUPEES)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    placeholder="e.g. 130"
-                    value={nurseForm.referralEarningsRupees}
-                    onChange={(e) => {
-                      const newRef = Number(e.target.value);
-                      const currentDuty = Number(nurseForm.earningsPending) || 0;
-                      setNurseForm({
-                        ...nurseForm,
-                        referralEarningsRupees: newRef,
-                        totalPayout: currentDuty + newRef
-                      });
-                    }}
-                    className="form-control"
-                    style={{ fontWeight: 800, color: '#047857', background: '#ECFDF5', borderColor: '#A7F3D0' }}
-                  />
-                  <div style={{ fontSize: '0.72rem', color: '#059669', marginTop: '3px', fontWeight: 600 }}>
-                    Strictly 10% on completed patient referrals
-                  </div>
-                </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.85rem' }}>
-                <div>
-                  <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#047857' }}>
-                    TOTAL PAYOUT / EARNINGS (₹ RUPEES)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    placeholder="e.g. 1633"
-                    value={nurseForm.totalPayout}
-                    onChange={(e) => setNurseForm({ ...nurseForm, totalPayout: Number(e.target.value) })}
-                    className="form-control"
-                    style={{ fontWeight: 900, color: '#047857', background: '#D1FAE5', borderColor: '#6EE7B7' }}
-                  />
-                  <div style={{ fontSize: '0.72rem', color: '#047857', marginTop: '3px', fontWeight: 600 }}>
-                    Total Earnings (70% duty + 10% referral)
+              {editingNurse && <fieldset disabled={isSavingNurse || isSavingEarnings} style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: '0.75rem', marginBottom: '0.85rem' }}>
+                <legend style={{ fontSize: '0.85rem', fontWeight: 800 }}>Earnings</legend>
+                <p id="nurse-earnings-help" style={{ fontSize: '0.78rem', color: '#475569', margin: '0 0 0.65rem' }}>
+                  Leave a field blank to use its booking total automatically.
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.75rem' }}>
+                  <div>
+                    <label className="form-label" htmlFor="nurse-received-amount">Received Amount (₹)</label>
+                    <input
+                      id="nurse-received-amount"
+                      type="number"
+                      min={0}
+                      step={0.01}
+                      value={nurseForm.receivedEarningsOverride}
+                      placeholder={String(editingNurseMetrics?.totalMoney ?? 0)}
+                      aria-describedby="nurse-earnings-help"
+                      onChange={(e) => setNurseForm({ ...nurseForm, receivedEarningsOverride: e.target.value })}
+                      className="form-control"
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label" htmlFor="nurse-pending-amount">Pending Earnings (₹)</label>
+                    <input
+                      id="nurse-pending-amount"
+                      type="number"
+                      min={0}
+                      step={0.01}
+                      value={nurseForm.pendingEarningsOverride}
+                      placeholder={String(editingNurseMetrics?.automaticPendingEarnings ?? 0)}
+                      aria-describedby="nurse-earnings-help"
+                      onChange={(e) => setNurseForm({ ...nurseForm, pendingEarningsOverride: e.target.value })}
+                      className="form-control"
+                    />
                   </div>
                 </div>
-                <div>
-                  <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0284C7' }}>
-                    DUTY EARNINGS (70% VISITS)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    placeholder="e.g. 1503"
-                    value={nurseForm.earningsPending}
-                    onChange={(e) => {
-                      const newDuty = Number(e.target.value);
-                      const currentRef = Number(nurseForm.referralEarningsRupees) || 0;
-                      setNurseForm({
-                        ...nurseForm,
-                        earningsPending: newDuty,
-                        totalPayout: newDuty + currentRef
-                      });
-                    }}
-                    className="form-control"
-                    style={{ fontWeight: 800, color: '#0369A1', background: '#F0F9FF', borderColor: '#BAE6FD' }}
-                  />
-                  <div style={{ fontSize: '0.72rem', color: '#0284C7', marginTop: '3px', fontWeight: 600 }}>
-                    70% service charge for assigned completed visits
+                <div style={{ display: 'flex', alignItems: 'end', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.75rem' }}>
+                  <div style={{ flex: '1 1 160px' }}>
+                    <label className="form-label" htmlFor="nurse-settlement-amount">Settle From Pending (₹)</label>
+                    <input id="nurse-settlement-amount" type="number" min={0.01} step={0.01} className="form-control"
+                      value={settlementAmount} onChange={(e) => setSettlementAmount(e.target.value)} />
                   </div>
+                  <button type="button" className="btn btn-outline" disabled={!settlementAmount} onClick={handlePrepareSettlement}>
+                    Move to Received
+                  </button>
                 </div>
-              </div>
+                <div style={{ marginTop: '0.75rem' }}>
+                  <label className="form-label" htmlFor="nurse-earnings-reason">Reason visible to the nurse</label>
+                  <textarea id="nurse-earnings-reason" rows={2} maxLength={500} className="form-control"
+                    value={earningsReason} onChange={(e) => setEarningsReason(e.target.value)} />
+                </div>
+                <button type="button" className="btn btn-primary" style={{ marginTop: '0.65rem' }}
+                  disabled={!hasEarningsChanges || !earningsReason.trim() || !onSaveNurseEarnings} onClick={handleSaveNurseEarnings}>
+                  {isSavingEarnings ? 'Saving Earnings…' : 'Save Earnings'}
+                </button>
+              </fieldset>}
 
               {/* Ready to do Home Visits */}
               <div style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.65rem', background: '#F8FAFC', padding: '0.65rem 0.85rem', borderRadius: 8, border: '1px solid #E2E8F0' }}>
@@ -10865,13 +10908,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     placeholder="Document URL (https://... or data:...)"
                     value={nurseForm.certificateUrl || ''}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setNurseForm({
-                        ...nurseForm,
-                        certificateUrl: val,
-                        certificateVerified: val.trim().length > 0 ? true : nurseForm.certificateVerified,
-                        status: val.trim().length > 0 ? 'Active' : nurseForm.status
-                      });
+                      setNurseForm({ ...nurseForm, certificateUrl: e.target.value });
                     }}
                     className="form-control"
                     style={{ fontSize: '0.82rem' }}
@@ -10901,11 +10938,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               });
                               setNurseForm((prev) => ({
                                 ...prev,
-                                certificateUrl: upRes.publicUrl,
-                                certificateVerified: true,
-                                status: 'Active'
+                                certificateUrl: upRes.publicUrl
                               }));
-                              showToast('Certificate uploaded and attached to nurse profile! Verified & Active.');
+                              showToast('Certificate uploaded. Save the nurse record to attach it.');
                             }
                           } catch {
                             showToast('Upload error', 'error');
@@ -10967,6 +11002,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   type="checkbox"
                   id="nCertVer"
                   checked={nurseForm.certificateVerified}
+                  disabled={['Active', 'Pending Verification', 'Rejected'].includes(nurseForm.status)}
                   onChange={(e) => setNurseForm({ ...nurseForm, certificateVerified: e.target.checked })}
                   style={{ width: 16, height: 16, cursor: 'pointer' }}
                 />
@@ -10979,6 +11015,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {editingNurse && (
                   <button
                     type="button"
+                    disabled={isSavingNurse || isSavingEarnings}
                     onClick={() => {
                       setIsNurseModalOpen(false);
                       handleDeleteNurseClick(editingNurse);
@@ -11000,11 +11037,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <span>Delete Nurse</span>
                   </button>
                 )}
-                <button type="button" onClick={() => setIsNurseModalOpen(false)} className="btn btn-outline" style={{ borderRadius: 9999 }}>
+                <button type="button" disabled={isSavingNurse || isSavingEarnings} onClick={() => setIsNurseModalOpen(false)} className="btn btn-outline" style={{ borderRadius: 9999 }}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-danger" style={{ borderRadius: 9999, fontWeight: 700, minWidth: 140, justifyContent: 'center' }}>
-                  {editingNurse ? 'Update Nurse' : 'Register Nurse'}
+                <button type="submit" disabled={isSavingNurse || isSavingEarnings} className="btn btn-danger" style={{ borderRadius: 9999, fontWeight: 700, minWidth: 140, justifyContent: 'center' }}>
+                  {isSavingNurse ? 'Saving…' : editingNurse ? 'Update Nurse' : 'Register Nurse'}
                 </button>
               </div>
             </form>

@@ -32,6 +32,7 @@ import {
 } from '../lib/supabase';
 import { uploadToCloudflareStorage } from '../lib/cloudflareStorage';
 import { AppUser, NurseProfile, NurseLead } from '../types';
+import { isNurseApprovalBlocked, isNurseApproved, resolveNurseStatus } from '../lib/nurseStatus';
 
 interface LoginPageProps {
   onNavigate: (path: string) => void;
@@ -461,11 +462,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     const cleanPin = pin.trim();
     if (!cleanPin) {
-      setErrorMsg('Please enter your 4-digit security PIN.');
+      setErrorMsg(role === 'doctor' ? 'Please enter your 4-digit security PIN.' : 'Please enter your PIN or account password.');
       return;
     }
 
-    if (!/^\d{4}$/.test(cleanPin)) {
+    if (role === 'doctor' && !/^\d{4}$/.test(cleanPin)) {
       setErrorMsg('PIN must be exactly 4 numeric digits (0-9).');
       return;
     }
@@ -474,7 +475,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     try {
       // Authenticate strictly against the active portal role (nurse, doctor, or admin)
-      const authResult = await dbVerifyUserPin(role, identifier.trim(), cleanPin);
+      const authResult = await dbVerifyUserPin(role, identifier.trim(), /^\d{4}$/.test(cleanPin) ? cleanPin : pin);
 
       if (!authResult.success) {
         setIsLoading(false);
@@ -486,61 +487,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       const detectedRole = (matchedUser?.role as LoginRole) || role;
 
       if (detectedRole === 'nurse' && matchedUser) {
-        try {
-          const { data: nurseData } = await supabase
-            .from('nurses')
-            .select('id, name, phone, email, status, certificate_verified, certificate_url')
-            .or(`id.eq.${matchedUser.id},phone.eq.${matchedUser.phone || matchedUser.identifier},email.eq.${matchedUser.email || matchedUser.identifier}`)
-            .limit(1)
-            .maybeSingle();
+        const cachedProfile = activeNursesList.find((n) => n.id === matchedUser.id) || activeNursesList.find((n) =>
+          (n.phone && matchedUser.phone && n.phone.replace(/\D/g, '') === matchedUser.phone.replace(/\D/g, '')) ||
+          (n.email && matchedUser.email && n.email.toLowerCase() === matchedUser.email.toLowerCase())
+        );
+        const { data: nurseData } = await supabase.from('nurses')
+          .select('status, certificate_verified, certificate_url')
+          .eq('id', cachedProfile?.id || matchedUser.id)
+          .maybeSingle();
+        const verified = nurseData?.certificate_verified ?? cachedProfile?.certificateVerified ?? matchedUser.certificateVerified;
+        const status = resolveNurseStatus(nurseData?.status, cachedProfile?.status || matchedUser.status, verified);
 
-          const isApprovedNurse = Boolean(
-            (nurseData && (nurseData.status === 'Active' || nurseData.certificate_verified)) ||
-            (matchedUser.status === 'Active' || (matchedUser as any).certificateVerified)
-          );
-
-          if (nurseData && (nurseData.status === 'Removed' || nurseData.status === 'Deleted' || nurseData.status === 'Inactive' || nurseData.status === 'Suspended' || nurseData.status === 'Terminated')) {
-            setIsLoading(false);
-            setErrorMsg(`Access denied. Nurse profile is ${nurseData.status.toLowerCase()}.`);
-            return;
-          }
-
-          if (!isApprovedNurse && (nurseData?.status === 'Pending Verification' || matchedUser.status === 'Pending Verification')) {
-            setIsLoading(false);
-            setErrorMsg('Your profile is pending Admin verification. Please wait for approval before logging in.');
-            return;
-          }
-
-          if (isApprovedNurse) {
-            matchedUser.status = 'Active';
-            (matchedUser as any).certificateVerified = true;
-            if (nurseData?.certificate_url) matchedUser.certificateUrl = nurseData.certificate_url;
-          }
-        } catch (err) {
-          const nurseProfile = activeNursesList.find(n => 
-            n.id === matchedUser.id || 
-            (n.phone && matchedUser.phone && n.phone.replace(/\D/g, '') === matchedUser.phone.replace(/\D/g, '')) ||
-            (n.email && matchedUser.email && n.email.toLowerCase() === matchedUser.email.toLowerCase())
-          );
-          const isApprovedProfile = Boolean(
-            (nurseProfile && (nurseProfile.status === 'Active' || nurseProfile.certificateVerified)) ||
-            (matchedUser.status === 'Active' || (matchedUser as any).certificateVerified)
-          );
-          if (nurseProfile && (nurseProfile.status === 'Removed' || nurseProfile.status === 'Deleted')) {
-            setIsLoading(false);
-            setErrorMsg('Access denied. This nurse profile has been removed or deleted.');
-            return;
-          }
-          if (!isApprovedProfile && (nurseProfile?.status === 'Pending Verification' || matchedUser.status === 'Pending Verification')) {
-            setIsLoading(false);
-            setErrorMsg('Your profile is pending Admin verification. Please wait for approval before logging in.');
-            return;
-          }
-          if (isApprovedProfile) {
-            matchedUser.status = 'Active';
-            (matchedUser as any).certificateVerified = true;
-          }
+        if (isNurseApprovalBlocked(status)) {
+          setIsLoading(false);
+          setErrorMsg(status === 'Pending Verification'
+            ? 'Your profile is pending Admin verification.'
+            : status === 'Rejected' ? 'Your nurse profile was rejected by Admin.' : 'Your nurse account is deactivated.');
+          return;
         }
+
+        matchedUser.status = status;
+        matchedUser.certificateVerified = isNurseApproved(status, verified);
+        matchedUser.certificateUrl = nurseData?.certificate_url || cachedProfile?.certificateUrl || matchedUser.certificateUrl;
       }
 
       if (detectedRole === 'doctor' && matchedUser) {
@@ -839,24 +807,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <div className="form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <label className="form-label">
-                    4-Digit Security PIN
+                    {role === 'doctor' ? '4-Digit Security PIN' : 'PIN or Password'}
                   </label>
                 </div>
                 <div className="login-input-wrap" style={{ position: 'relative' }}>
                   <Lock size={17} className="input-icon" />
                   <input
                     type={showPin ? 'text' : 'password'}
-                    inputMode="numeric"
-                    maxLength={4}
-                    pattern="\d{4}"
+                    inputMode={role === 'doctor' ? 'numeric' : undefined}
+                    maxLength={role === 'doctor' ? 4 : undefined}
+                    pattern={role === 'doctor' ? '\\d{4}' : undefined}
                     value={pin}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '').slice(0, 4);
-                      setPin(val);
+                      setPin(role === 'doctor' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value);
                     }}
                     autoComplete="current-password"
                     style={{ letterSpacing: '0.45rem', fontSize: '1.2rem', fontWeight: 700 }}
-                    className={`login-input ${errorMsg && pin.length !== 4 ? 'is-invalid' : ''}`}
+                    className={`login-input ${errorMsg ? 'is-invalid' : ''}`}
                   />
                   <button
                     type="button"
@@ -872,13 +839,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       cursor: 'pointer',
                       padding: 4
                     }}
-                    aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
+                    aria-label={showPin ? 'Hide credential' : 'Show credential'}
                   >
                     {showPin ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--neutral-500)', marginTop: '0.35rem' }}>
-                  Enter your confidential 4-digit PIN to authenticate.
+                  {role === 'doctor' ? 'Enter your 4-digit PIN.' : 'Use your verified account password to access the settlement ledger.'}
                 </div>
               </div>
 

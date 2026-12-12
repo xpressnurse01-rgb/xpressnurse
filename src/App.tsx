@@ -48,6 +48,7 @@ import {
   dbDeleteBooking,
   dbDeleteMultipleBookings,
   dbInsertNurse,
+  dbRecordNurseEarningsChange,
   dbUpdateNurseById,
   dbDeleteNurse,
   dbDeleteMultipleNurses,
@@ -72,6 +73,7 @@ import {
 import {
   Booking,
   NurseProfile,
+  NurseEarningsChange,
   NurseLead,
   DoctorConsultation,
   ServiceId,
@@ -81,6 +83,7 @@ import {
 } from './types';
 import { uploadToCloudflareStorage } from './lib/cloudflareStorage';
 import { formatDateDDMMYY } from './lib/dateUtils';
+import { isNurseApprovalBlocked, isNurseApproved, resolveNurseStatus } from './lib/nurseStatus';
 import {
   deduplicateBookings,
   deduplicateLeads,
@@ -641,13 +644,11 @@ export const App: React.FC = () => {
 
   // Strictly resolve logged-in nurse first to prevent role/account hijacking
   const rawActiveNurse = (authUser?.role === 'nurse'
-    ? nurses.find((n) =>
-      n.id === authUser.id ||
+    ? nurses.find((n) => n.id === authUser.id) || nurses.find((n) =>
       (n.phone && authUser.phone && n.phone.replace(/\D/g, '') === authUser.phone.replace(/\D/g, '')) ||
       (n.email && (authUser.email || authUser.identifier) && n.email.toLowerCase() === (authUser.email || authUser.identifier).toLowerCase())
     )
-    : null) ||
-    nurses.find((n) => n.id === activeNurseId) ||
+    : nurses.find((n) => n.id === activeNurseId)) ||
     (authUser?.role === 'nurse' ? {
       id: authUser.id,
       name: authUser.name,
@@ -668,21 +669,13 @@ export const App: React.FC = () => {
     } : fallbackNurse);
 
   const resolvedCertUrl = rawActiveNurse?.certificateUrl || authUser?.certificateUrl;
-  const isPending = (rawActiveNurse?.status === 'Pending Verification' || authUser?.status === 'Pending Verification') &&
-    rawActiveNurse?.status !== 'Active' && authUser?.status !== 'Active';
-
-  const isNurseVerifiedResolved = !isPending && Boolean(
-    rawActiveNurse?.certificateVerified ||
-    rawActiveNurse?.status === 'Active' ||
-    authUser?.status === 'Active' ||
-    (authUser as any)?.certificateVerified
-  );
+  const activeNurseStatus = resolveNurseStatus(rawActiveNurse?.status, authUser?.status, rawActiveNurse?.certificateVerified);
 
   const activeNurse: NurseProfile = rawActiveNurse ? {
     ...rawActiveNurse,
     certificateUrl: resolvedCertUrl,
-    certificateVerified: isNurseVerifiedResolved,
-    status: isPending ? 'Pending Verification' : (isNurseVerifiedResolved ? 'Active' : (rawActiveNurse.status || 'Active'))
+    certificateVerified: isNurseApproved(activeNurseStatus, rawActiveNurse.certificateVerified),
+    status: activeNurseStatus
   } : fallbackNurse;
 
   // SECURITY & DATA PRIVACY: A nurse strictly receives patient bookings assigned to or referred by them
@@ -816,14 +809,14 @@ export const App: React.FC = () => {
                      (n.email && n.email.toLowerCase() === (sessionUser.email || sessionUser.identifier || '').toLowerCase()) || 
                      (n.phone && n.phone.replace(/\D/g, '') === (sessionUser.phone || '').replace(/\D/g, ''))
             ) : undefined;
-            if (found && (found.status === 'Active' || found.certificateVerified)) {
+            if (found && isNurseApproved(found.status, found.certificateVerified)) {
               setActiveNurseId(found.id);
               try { localStorage.setItem('xn_active_nurse_id', found.id); } catch {}
               setAuthUser((prev) => {
                 if (prev) {
                   return {
                     ...prev,
-                    status: 'Active',
+                    status: found.status,
                     certificateUrl: found.certificateUrl || prev.certificateUrl
                   };
                 }
@@ -972,10 +965,10 @@ export const App: React.FC = () => {
             const found = remoteNurses.find(
               (n) => n.id === prev.id || (n.phone && prev.phone && n.phone.replace(/\D/g, '') === prev.phone.replace(/\D/g, ''))
             );
-            if (found && (found.status === 'Active' || found.certificateVerified)) {
+            if (found && isNurseApproved(found.status, found.certificateVerified)) {
               const updatedUser: AppUser = {
                 ...prev,
-                status: 'Active',
+                status: found.status,
                 certificateUrl: found.certificateUrl || prev.certificateUrl
               };
               try {
@@ -986,7 +979,7 @@ export const App: React.FC = () => {
                 localStorage.setItem('xn_auth_user', JSON.stringify(updatedUser));
               } catch {}
               return updatedUser;
-            } else if (!found || (found.status !== 'Active' && !found.certificateVerified)) {
+            } else {
               try {
                 sessionStorage.removeItem('xn_auth_user');
                 sessionStorage.removeItem('xn_auth_user_nurse');
@@ -1074,6 +1067,7 @@ export const App: React.FC = () => {
       } else if (type === 'NURSE_UPDATE' && data?.id) {
         setNurses((prev) => {
           const exists = prev.some((n) => n.id === data.id);
+          if (!exists && (typeof data.qualification !== 'string' || typeof data.phone !== 'string')) return prev;
           const next = exists ? prev.map((n) => (n.id === data.id ? { ...n, ...data } : n)) : [data, ...prev];
           try { localStorage.setItem('xn_cached_nurses', JSON.stringify(next)); } catch { }
           return next;
@@ -1305,6 +1299,12 @@ export const App: React.FC = () => {
               referredByNurseId: raw.referred_by_nurse_id,
               earningsPaid: Number(raw.earnings_paid) || 0,
               earningsPending: Number(raw.earnings_pending) || 0,
+              receivedEarningsOverride: raw.received_earnings_override == null ? null : Number(raw.received_earnings_override),
+              pendingEarningsOverride: raw.pending_earnings_override == null ? null : Number(raw.pending_earnings_override),
+              city: raw.city ?? undefined,
+              district: raw.district ?? undefined,
+              mandal: raw.mandal ?? undefined,
+              village: raw.village ?? undefined,
               rejectionReason: raw.rejection_reason,
               currentlyWorkingAt: raw.currently_working_at || raw.current_workplace || undefined,
               readyForHomeVisit: raw.ready_for_home_visit !== undefined && raw.ready_for_home_visit !== null ? Boolean(raw.ready_for_home_visit) : true
@@ -1975,6 +1975,24 @@ export const App: React.FC = () => {
   };
 
   // Handler: Update Nurse Profile
+  const handleUpdateNurseLocation = async (serviceArea: string) => {
+    if (authUser?.role !== 'nurse' || !activeNurse.id) {
+      throw new Error('Sign in to update your service location.');
+    }
+    const id = activeNurse.id;
+    if (!await dbUpdateNurseById(id, { serviceArea }, activeNurse)) {
+      throw new Error('Could not save your service location. Please try again.');
+    }
+    setNurses((prev) => {
+      const next = prev.some((n) => n.id === id)
+        ? prev.map((n) => n.id === id ? { ...n, serviceArea } : n)
+        : [...prev, { ...activeNurse, serviceArea }];
+      try { localStorage.setItem('xn_cached_nurses', JSON.stringify(next)); } catch { }
+      return next;
+    });
+    broadcastRealtimeUpdate('NURSE_UPDATE', { id, serviceArea });
+  };
+
   const handleUpdateNurse = (updated: NurseProfile) => {
     setNurses((prev) => {
       const next = prev.map((n) => (n.id === updated.id ? updated : n));
@@ -2474,16 +2492,26 @@ export const App: React.FC = () => {
 
   // 2. Nurses CRUD Handlers
   const handleCreateNurse = async (n: NurseProfile) => {
+    if (!await dbInsertNurse(n)) throw new Error('Could not register the nurse. Please try again.');
     setNurses((prev) => [n, ...prev.filter((item) => item.id !== n.id)]);
     broadcastRealtimeUpdate('NURSE_CREATE', n);
-    await dbInsertNurse(n);
+  };
+  const handleSaveNurseEarnings = async (id: string, change: NurseEarningsChange) => {
+    await dbRecordNurseEarningsChange(id, change);
+    const updates = { receivedEarningsOverride: change.received, pendingEarningsOverride: change.pending };
+    setNurses((prev) => prev.map((nurse) => nurse.id === id ? { ...nurse, ...updates } : nurse));
+    broadcastRealtimeUpdate('NURSE_UPDATE', { id, ...updates });
   };
   const handleUpdateNurseRecord = async (id: string, updates: Partial<NurseProfile>) => {
     const targetNurse = nurses.find((n) => n.id === id);
     const mergedNurse = targetNurse ? { ...targetNurse, ...updates } : (updates as NurseProfile);
+    const approved = isNurseApproved(mergedNurse.status, mergedNurse.certificateVerified);
+    if (!await dbUpdateNurseById(id, updates, targetNurse)) {
+      throw new Error('Could not save the nurse record. Please try again.');
+    }
 
     // If nurse is being verified/approved, sync matching colleague nurse referral lead and credit points once
-    if (updates.certificateVerified === true || updates.status === 'Active') {
+    if (approved && (updates.certificateVerified === true || updates.status === 'Active')) {
       const matchLead = findMatchingLeadForNurse(mergedNurse as NurseProfile, leads);
       const referrerId = updates.referredByNurseId || targetNurse?.referredByNurseId || matchLead?.nurseId;
 
@@ -2507,7 +2535,7 @@ export const App: React.FC = () => {
       const refCodeNoPrefix = refCodeHint.replace(/^XN-?/, '');
       const refPhoneDigits = referrerId ? referrerId.replace(/\D/g, '') : '';
 
-      if ((referrerId || refNameHint) && (!targetNurse || !targetNurse.certificateVerified || targetNurse.status !== 'Active')) {
+      if (matchLead && !matchLead.approvedAt && matchLead.status !== 'Approved' && matchLead.status !== 'Converted' && (referrerId || refNameHint)) {
         const referrer = nurses.find((rn) => {
           if (referrerId && rn.id === referrerId) return true;
           const rnCode = (rn.referralCode || '').toUpperCase();
@@ -2574,7 +2602,6 @@ export const App: React.FC = () => {
       try { sessionStorage.setItem('xn_session_app_users', JSON.stringify(next)); } catch { }
       return next;
     });
-    const isNurseApproved = Boolean(updates.certificateVerified || updates.certificateUrl || updates.status === 'Active' || mergedNurse.certificateVerified || mergedNurse.certificateUrl);
     setAuthUser((prev) => {
       if (prev && (prev.id === id || (prev.phone && mergedNurse.phone && prev.phone.replace(/\D/g, '') === mergedNurse.phone.replace(/\D/g, '')) || (prev.email && mergedNurse.email && prev.email.toLowerCase() === mergedNurse.email.toLowerCase()))) {
         const next = {
@@ -2584,9 +2611,9 @@ export const App: React.FC = () => {
           email: updates.email ?? prev.email,
           designation: updates.qualification ?? prev.designation,
           serviceArea: updates.serviceArea ?? prev.serviceArea,
-          status: isNurseApproved ? 'Active' : (updates.status ?? prev.status),
+          status: updates.status ?? prev.status,
           certificateUrl: updates.certificateUrl ?? (prev as any).certificateUrl,
-          certificateVerified: isNurseApproved
+          certificateVerified: approved
         };
         try {
           const roleKey = `xn_auth_user_${next.role}`;
@@ -2599,14 +2626,7 @@ export const App: React.FC = () => {
       }
       return prev;
     });
-    const broadcastPayload = {
-      ...mergedNurse,
-      ...updates,
-      certificateVerified: isNurseApproved,
-      status: isNurseApproved ? 'Active' : (updates.status || mergedNurse.status || 'Active')
-    };
-    broadcastRealtimeUpdate('NURSE_UPDATE', broadcastPayload);
-    await dbUpdateNurseById(id, { ...updates, certificateVerified: isNurseApproved, status: isNurseApproved ? 'Active' : updates.status });
+    broadcastRealtimeUpdate('NURSE_UPDATE', { id, ...updates });
   };
   const handleDeleteNurse = async (id: string) => {
     const nurseToDelete = nurses.find((n) => n.id === id);
@@ -3139,6 +3159,12 @@ export const App: React.FC = () => {
           {/* Route: /nurse -> Nurse Portal & Multi-Nurse Fleet */}
           {currentPath === '/nurse' && (
             <AuthGuard user={authUser} requiredRole="nurse" onNavigate={navigate}>
+              {authUser?.role === 'nurse' && isNurseApprovalBlocked(activeNurse.status) ? (
+                <section className="container section-spacing" role="status">
+                  <h2>Nurse profile status</h2>
+                  <p>{activeNurse.status === 'Pending Verification' ? 'Your profile is pending admin approval.' : `Your profile status is ${activeNurse.status.toLowerCase()}.`}</p>
+                </section>
+              ) : (
               <NurseDashboard
                 currentNurse={activeNurse}
                 allNurses={nurses}
@@ -3148,10 +3174,12 @@ export const App: React.FC = () => {
                 services={services}
                 onAddNewLead={handleAddNewLead}
                 onUpdateNurse={handleUpdateNurse}
+                onUpdateNurseLocation={handleUpdateNurseLocation}
                 onReassignBooking={handleReassignBooking}
                 onUpdateBooking={handleUpdateBooking}
                 onRefreshData={() => refreshAllDataFromDb(true)}
               />
+              )}
             </AuthGuard>
           )}
 
@@ -3176,6 +3204,7 @@ export const App: React.FC = () => {
                 onDeleteBooking={handleDeleteBooking}
                 onCreateNurse={handleCreateNurse}
                 onUpdateNurseRecord={handleUpdateNurseRecord}
+                onSaveNurseEarnings={handleSaveNurseEarnings}
                 onDeleteNurse={handleDeleteNurse}
                 onCreateLead={handleCreateLead}
                 onUpdateLead={handleUpdateLead}

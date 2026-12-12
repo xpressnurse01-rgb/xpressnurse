@@ -95,6 +95,26 @@ export interface NursePayoutRecord {
   rejectionReason?: string;
 }
 
+export interface NurseEarningsHistoryEntry {
+  id: string;
+  bucket: 'received' | 'pending';
+  previousAmount: number;
+  newAmount: number;
+  automatic: boolean;
+  reason: string;
+  recordedAt: string;
+}
+
+export interface NurseEarningsChange {
+  received: number | null;
+  pending: number | null;
+  previousReceived: number | null;
+  previousPending: number | null;
+  automaticReceived: number;
+  automaticPending: number;
+  reason: string;
+}
+
 export interface NurseProfile {
   id: string;
   name: string;
@@ -119,6 +139,8 @@ export interface NurseProfile {
   points?: number;
   earningsPaid?: number;
   earningsPending?: number;
+  receivedEarningsOverride?: number | null;
+  pendingEarningsOverride?: number | null;
   referralEarningsRupees: number;
   totalEarningsRupees?: number;
   totalPayout?: number;

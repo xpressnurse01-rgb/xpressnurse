@@ -1,7 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import { 
   Booking, 
-  NurseProfile, 
+  NurseProfile,
+  NurseEarningsChange,
+  NurseEarningsHistoryEntry,
   DoctorConsultation, 
   NurseLead, 
   ServiceItem, 
@@ -9,6 +11,7 @@ import {
   Coupon 
 } from '../types';
 import { authenticateUserSecure } from './auth';
+import { isNurseApprovalBlocked, isNurseApproved, resolveNurseStatus } from './nurseStatus';
 
 export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL || '';
 export const SUPABASE_ANON_KEY: string = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
@@ -443,16 +446,9 @@ export async function dbFetchNurses(): Promise<NurseProfile[] | null> {
       : 3;
 
     const resolvedCertUrl = n.certificate_url || matchedUser?.certificate_url || matchedUser?.certificateUrl || undefined;
-    const hasCert = Boolean(resolvedCertUrl && resolvedCertUrl.trim().length > 0);
-    const isExplicitlyPending = n.status === 'Pending Verification' || matchedUser?.status === 'Pending Verification';
-    const isExplicitlyActive = n.status === 'Active' || matchedUser?.status === 'Active';
     const isExplicitlyVerified = Boolean(n.certificate_verified || matchedUser?.certificate_verified);
-
-    // Newly registered nurses who are pending admin review MUST NOT be auto-approved
-    const isVerified = (isExplicitlyVerified || isExplicitlyActive) && (!isExplicitlyPending || isExplicitlyVerified || isExplicitlyActive);
-    const resolvedStatus = (isExplicitlyPending && !isExplicitlyVerified && !isExplicitlyActive)
-      ? 'Pending Verification'
-      : (isVerified ? 'Active' : (n.status || matchedUser?.status || 'Pending Verification'));
+    const resolvedStatus = resolveNurseStatus(n.status, matchedUser?.status, isExplicitlyVerified);
+    const isVerified = isNurseApproved(resolvedStatus, isExplicitlyVerified);
 
     return {
       id: n.id,
@@ -461,7 +457,7 @@ export async function dbFetchNurses(): Promise<NurseProfile[] | null> {
       email: n.email,
       experienceYears: parsedExp,
       qualification: n.qualification || 'Registered Nurse',
-      serviceArea: n.service_area || 'Gachibowli',
+      serviceArea: n.service_area || matchedUser?.service_area || 'Gachibowli',
       pin: matchedUser?.pin ? String(matchedUser.pin).trim() : (n.pin ? String(n.pin).trim() : undefined),
       status: resolvedStatus,
       totalLeads: Number(n.total_leads) || 0,
@@ -479,14 +475,16 @@ export async function dbFetchNurses(): Promise<NurseProfile[] | null> {
       referralCode: n.referral_code || generateNurseReferralCode(n.name, n.id, n.phone),
       earningsPaid: Number(n.earnings_paid) || 0,
       earningsPending: Number(n.earnings_pending) || 0,
+      receivedEarningsOverride: n.received_earnings_override == null ? null : Number(n.received_earnings_override),
+      pendingEarningsOverride: n.pending_earnings_override == null ? null : Number(n.pending_earnings_override),
       totalPayout: n.total_payout != null && !isNaN(Number(n.total_payout)) ? Number(n.total_payout) : (Number(n.earnings_pending || 0) + Number(n.referral_earnings_rupees || 0)),
       rejectionReason: n.rejection_reason || undefined,
       currentlyWorkingAt: n.currently_working_at || n.current_workplace || undefined,
       maritalStatus: n.marital_status || matchedUser?.maritalStatus || undefined,
       city: n.city || matchedUser?.city || (n.district && n.district.toLowerCase().includes('non') ? 'Non-Hyderabad' : 'Hyderabad'),
-      district: n.district || matchedUser?.district || undefined,
-      mandal: n.mandal || matchedUser?.mandal || undefined,
-      village: n.village || matchedUser?.village || undefined,
+      district: n.district ?? matchedUser?.district ?? undefined,
+      mandal: n.mandal ?? matchedUser?.mandal ?? undefined,
+      village: n.village ?? matchedUser?.village ?? undefined,
       skills: Array.isArray(n.skills)
         ? n.skills
         : (typeof n.skills === 'string' && n.skills.trim()
@@ -514,7 +512,8 @@ export async function dbFetchNurses(): Promise<NurseProfile[] | null> {
     );
     if (!exists) {
       const resolvedCert = u.certificate_url || u.certificateUrl || undefined;
-      const isVerified = Boolean(u.status === 'Active' || u.certificate_verified || (u.status === 'Active' && resolvedCert));
+      const status = resolveNurseStatus(u.status, undefined, Boolean(u.certificate_verified));
+      const isVerified = isNurseApproved(status, Boolean(u.certificate_verified));
       nursesList.push({
         id: u.id,
         name: u.name || 'Staff Nurse',
@@ -524,7 +523,7 @@ export async function dbFetchNurses(): Promise<NurseProfile[] | null> {
         qualification: u.designation || 'Registered Nurse',
         serviceArea: u.service_area || u.serviceArea || 'Hyderabad',
         pin: u.pin ? String(u.pin).trim() : undefined,
-        status: u.status || 'Active',
+        status,
         totalLeads: 0,
         convertedLeads: 0,
         totalReferrals: 0,
@@ -712,7 +711,50 @@ export async function dbInsertNurse(n: NurseProfile): Promise<boolean> {
   }
 }
 
-export async function dbUpdateNurseById(id: string, updates: Partial<NurseProfile>): Promise<boolean> {
+export async function dbRecordNurseEarningsChange(id: string, change: NurseEarningsChange): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session?.user.app_metadata.role !== 'admin') {
+    throw new Error('Sign in with your verified admin email and password to save earnings.');
+  }
+  const { error } = await supabase.rpc('record_nurse_earnings_change', {
+    p_nurse_id: id,
+    p_received: change.received,
+    p_pending: change.pending,
+    p_expected_received: change.previousReceived,
+    p_expected_pending: change.previousPending,
+    p_automatic_received: change.automaticReceived,
+    p_automatic_pending: change.automaticPending,
+    p_reason: change.reason.trim()
+  });
+  if (error?.code === 'PGRST202') throw new Error('Apply the nurse settlements database migration before saving earnings.');
+  if (error) throw new Error(error.message || 'Could not save the earnings change.');
+}
+
+export async function dbFetchNurseEarningsHistory(nurseId: string): Promise<NurseEarningsHistoryEntry[]> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (!user || (user.id !== nurseId && (user.app_metadata.role !== 'nurse' || user.app_metadata.nurse_id !== nurseId))) {
+    throw new Error('Sign in with your verified nurse email and password to view settlement history.');
+  }
+
+  const { data, error } = await supabase.from('nurse_earnings_history')
+    .select('id, bucket, previous_amount, new_amount, automatic, reason, recorded_at')
+    .eq('nurse_id', nurseId).order('recorded_at', { ascending: false }).order('id', { ascending: false });
+
+  if (error?.code === 'PGRST205') throw new Error('Settlement history is awaiting a database update.');
+  if (error) throw new Error('Could not load settlement history. Reopen the ledger to retry.');
+  return (data || []).map((entry) => ({
+    id: String(entry.id),
+    bucket: entry.bucket,
+    previousAmount: Number(entry.previous_amount),
+    newAmount: Number(entry.new_amount),
+    automatic: entry.automatic,
+    reason: entry.reason,
+    recordedAt: entry.recorded_at
+  }));
+}
+
+export async function dbUpdateNurseById(id: string, updates: Partial<NurseProfile>, fallbackNurse?: NurseProfile): Promise<boolean> {
   const payload: any = {};
   if (updates.name !== undefined) payload.name = updates.name;
   if (updates.phone !== undefined) payload.phone = updates.phone;
@@ -738,14 +780,11 @@ export async function dbUpdateNurseById(id: string, updates: Partial<NurseProfil
   }
   if (updates.certificateUrl !== undefined) {
     payload.certificate_url = updates.certificateUrl;
-    if (updates.certificateUrl && updates.certificateUrl.trim().length > 0) {
-      payload.certificate_verified = true;
-      if (updates.status === undefined || updates.status === 'Pending Verification') {
-        payload.status = 'Active';
-      }
-    }
   }
-  if (updates.status === 'Active') {
+  if (isNurseApprovalBlocked(updates.status)) {
+    payload.status = resolveNurseStatus(updates.status);
+    payload.certificate_verified = false;
+  } else if (updates.status === 'Active') {
     payload.certificate_verified = true;
   }
   if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl;
@@ -765,61 +804,51 @@ export async function dbUpdateNurseById(id: string, updates: Partial<NurseProfil
   if (updates.referralCode !== undefined) payload.referral_code = updates.referralCode;
 
   try {
-    let { error } = await supabase.from('nurses').update(payload).eq('id', id);
-    if (error && (error.code === '42703' || error.message?.includes('referred_by_nurse_name') || error.message?.includes('ready_for_home_visit') || error.message?.includes('total_payout') || error.message?.includes('currently_working_at') || error.message?.includes('marital_status') || error.message?.includes('city') || error.message?.includes('district') || error.message?.includes('mandal') || error.message?.includes('village') || error.message?.includes('skills'))) {
-      if (error.message?.includes('referred_by_nurse_name') || error.code === '42703') delete payload.referred_by_nurse_name;
-      if (error.message?.includes('ready_for_home_visit') || error.code === '42703') delete payload.ready_for_home_visit;
-      if (error.message?.includes('total_payout') || error.code === '42703') delete payload.total_payout;
-      if (error.message?.includes('currently_working_at') || error.code === '42703') delete payload.currently_working_at;
-      if (error.message?.includes('marital_status') || error.code === '42703') delete payload.marital_status;
-      if (error.message?.includes('city') || error.code === '42703') delete payload.city;
-      if (error.message?.includes('district') || error.code === '42703') delete payload.district;
-      if (error.message?.includes('mandal') || error.code === '42703') delete payload.mandal;
-      if (error.message?.includes('village') || error.code === '42703') delete payload.village;
-      if (error.message?.includes('skills') || error.code === '42703') delete payload.skills;
-      const retry = await supabase.from('nurses').update(payload).eq('id', id);
-      error = retry.error;
+    let result = await supabase.from('nurses').update(payload).eq('id', id).select('id').maybeSingle();
+    // Older installations may lack optional profile fields. Never omit a requested address or earnings change.
+    const optionalColumns = [
+      'referred_by_nurse_name', 'ready_for_home_visit', 'currently_working_at', 'marital_status', 'skills'
+    ];
+    while (result.error && ['42703', 'PGRST204'].includes(result.error.code)) {
+      const message = result.error.message;
+      const missingColumn = optionalColumns.find((column) =>
+        column in payload && (message.includes(`'${column}'`) || message.includes(`"${column}"`))
+      );
+      if (!missingColumn) break;
+      delete payload[missingColumn];
+      if (Object.keys(payload).length === 0) return false;
+      result = await supabase.from('nurses').update(payload).eq('id', id).select('id').maybeSingle();
     }
 
-    // Resilient fallback: ensure row exists in nurses table or update by phone/email
-    const cleanPhoneDigits = updates.phone ? updates.phone.replace(/\D/g, '') : '';
-    if (cleanPhoneDigits || updates.email) {
-      const orClauses: string[] = [];
-      if (cleanPhoneDigits) orClauses.push(`phone.eq.${updates.phone}`);
-      if (updates.email) orClauses.push(`email.eq.${updates.email.trim()}`);
-      try {
-        await supabase.from('nurses').update(payload).or(orClauses.join(','));
-      } catch {}
+    if (result.error) {
+      console.error('[DB] Nurse update failed:', result.error.message);
+      return false;
     }
 
-    // If nurse was not yet in nurses table (e.g. only in app_users), upsert them now
-    try {
-      const { data: existingRows } = await supabase.from('nurses').select('id').eq('id', id).maybeSingle();
-      if (!existingRows) {
-        const fullNewNurse: any = {
-          id,
-          name: updates.name || 'Staff Nurse',
-          phone: updates.phone || '',
-          email: updates.email || '',
-          experience_years: updates.experienceYears || 3,
-          qualification: updates.qualification || 'Registered Nurse',
-          service_area: updates.serviceArea || 'Hyderabad',
-          status: payload.status || 'Active',
-          certificate_verified: payload.certificate_verified ?? true,
-          certificate_url: payload.certificate_url || null,
-          total_leads: 0,
-          converted_leads: 0,
-          total_referrals: 0,
-          points_earned: 1000,
-          referral_earnings_rupees: 0,
-          rating: 4.90,
-          created_at: new Date().toISOString()
-        };
-        await supabase.from('nurses').upsert(fullNewNurse);
-      }
-    } catch {}
+    if (!result.data) {
+      if (!fallbackNurse) return false;
+      const { data: nurseAccount, error: accountError } = await supabase
+        .from('app_users').select('id').eq('role', 'nurse').eq('id', id).maybeSingle();
+      if (accountError || !nurseAccount) return false;
 
-    if (error) console.error("Supabase Update Error:", error.message, error.details);
+      const profile = { ...fallbackNurse, ...updates };
+      const { data: createdNurse, error: createError } = await supabase.from('nurses').insert({
+        name: profile.name,
+        phone: profile.phone,
+        email: profile.email,
+        qualification: profile.qualification,
+        experience_years: profile.experienceYears,
+        service_area: profile.serviceArea,
+        status: profile.status,
+        certificate_verified: profile.certificateVerified,
+        certificate_url: profile.certificateUrl ?? null,
+        ...payload,
+        id
+      }).select('id').maybeSingle();
+      if (createError || !createdNurse) return false;
+    }
+
+    const cleanPhoneDigits = updates.phone?.replace(/\D/g, '') || '';
 
     // Also sync matching user in app_users table
     const userPayload: any = {};
@@ -837,15 +866,8 @@ export async function dbUpdateNurseById(id: string, updates: Partial<NurseProfil
     if (updates.mandal !== undefined) userPayload.mandal = updates.mandal;
     if (updates.village !== undefined) userPayload.village = updates.village;
     if (updates.skills !== undefined) userPayload.skills = updates.skills;
-    if (updates.status !== undefined) {
-      userPayload.status = updates.status;
-    } else if (updates.certificateVerified === true || (updates.certificateUrl && updates.certificateUrl.trim().length > 0)) {
-      userPayload.status = 'Active';
-    }
-    if (updates.certificateVerified === true || (updates.certificateUrl && updates.certificateUrl.trim().length > 0)) {
-      userPayload.status = 'Active';
-      userPayload.certificate_verified = true;
-    }
+    if (payload.status !== undefined) userPayload.status = payload.status;
+    if (payload.certificate_verified !== undefined) userPayload.certificate_verified = payload.certificate_verified;
     if (updates.readyForHomeVisit !== undefined) userPayload.ready_for_home_visit = Boolean(updates.readyForHomeVisit);
     if (updates.experienceYears !== undefined) userPayload.experience_years = !isNaN(Number(updates.experienceYears)) ? Math.max(0, Math.round(Number(updates.experienceYears))) : 3;
     if (updates.certificateUrl !== undefined) userPayload.certificate_url = updates.certificateUrl;
@@ -869,7 +891,7 @@ export async function dbUpdateNurseById(id: string, updates: Partial<NurseProfil
       }
     }
 
-    return !error;
+    return true;
   } catch (err) {
     console.error("Supabase Update Catch Error:", err);
     return false;

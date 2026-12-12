@@ -32,6 +32,9 @@ export interface NurseFinancialMetrics {
 
   // Totals
   totalMoney: number; // completedVisitsEarnings (70%) + referralEarnings (10% on completed referred patient visits)
+  receivedEarnings: number;
+  pendingEarnings: number;
+  automaticPendingEarnings: number;
   totalPoints: number; // live points
   referralCode: string;
 }
@@ -43,6 +46,13 @@ export function normalizePhone10(phone?: string | null): string {
   if (!phone) return '';
   const digits = phone.replace(/\D/g, '');
   return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+function isPendingNurseApproval(booking: Booking): boolean {
+  return booking.status !== 'Completed' &&
+    booking.status !== 'Cancelled' &&
+    booking.status !== 'Rejected' &&
+    (booking.nurseAcceptanceStatus === 'Service Done' || Boolean(booking.notes?.includes('Waiting for Admin Approval')));
 }
 
 /**
@@ -270,19 +280,14 @@ export function calculateNurseMetrics(
 
   // 1. Filter Bookings assigned to THIS nurse
   const myVisits = cleanBookings.filter((b) => {
-    if (b.assignedNurseId && b.assignedNurseId === nurseId) return true;
+    if (b.assignedNurseId) return b.assignedNurseId === nurseId;
     if (nursePhoneClean && (b as any).assignedNursePhone && (b as any).assignedNursePhone.replace(/\D/g, '').endsWith(nurseLast10)) return true;
     if (nurseNameClean && b.assignedNurseName && b.assignedNurseName.toLowerCase().includes(nurseNameClean)) return true;
     return false;
   });
 
   // Visits finished by nurse but awaiting admin verification
-  const pendingApprovalVisits = myVisits.filter((b) =>
-    b.status !== 'Completed' &&
-    b.status !== 'Cancelled' &&
-    b.status !== 'Rejected' &&
-    (b.nurseAcceptanceStatus === 'Service Done' || (b.notes && b.notes.includes('Waiting for Admin Approval')))
-  );
+  const pendingApprovalVisits = myVisits.filter(isPendingNurseApproval);
 
   const activeVisits = myVisits.filter((b) =>
     (b.status === 'Assigned' || b.status === 'In-Progress') &&
@@ -422,17 +427,10 @@ export function calculateNurseMetrics(
 
   // 4. Strictly find all COMPLETED bookings for patients referred by THIS nurse
   // Referral earnings are strictly 10% and ONLY awarded on referred patient service completion
-  const completedReferredVisits: Booking[] = [];
-  const seenReferredBookingIds = new Set<string>();
-
-  cleanBookings.forEach((b) => {
-    // Must be completed service
-    if (b.status !== 'Completed') return;
-    if (seenReferredBookingIds.has(b.id)) return;
-
+  const referredVisits = cleanBookings.filter((b) => {
+    if (b.referringNurseId) return b.referringNurseId === nurseId;
     // Check direct nurse referral on the booking
     const isDirectRef = Boolean(
-      (b.referringNurseId && b.referringNurseId === nurseId) ||
       (nursePhoneClean && (b as any).referringNursePhone && (b as any).referringNursePhone.replace(/\D/g, '').endsWith(nurseLast10)) ||
       (nurseNameClean && b.referringNurseName && b.referringNurseName.toLowerCase().includes(nurseNameClean))
     );
@@ -451,19 +449,20 @@ export function calculateNurseMetrics(
       return false;
     });
 
-    if (isDirectRef || isMatchedLeadRef) {
-      seenReferredBookingIds.add(b.id);
-      completedReferredVisits.push(b);
-    }
+    return isDirectRef || isMatchedLeadRef;
   });
+  const completedReferredVisits = referredVisits.filter((b) => b.status === 'Completed');
 
   // Strictly 10% on referred patient service completion
-  let calculatedReferralEarnings = 0;
-  completedReferredVisits.forEach((visit) => {
+  const referralShare = (visit: Booking) => {
     const procedure = services.find((s) => s.id === visit.serviceId);
-    const fee = Number(visit.finalFee !== undefined && visit.finalFee !== null ? visit.finalFee : (visit.estimatedFee || (procedure ? procedure.priceNumber : 800)));
-    calculatedReferralEarnings += Math.round(fee * 0.10);
-  });
+    const fee = Number(visit.finalFee ?? visit.estimatedFee ?? procedure?.priceNumber ?? 800);
+    return Math.round(fee * 0.10);
+  };
+  const calculatedReferralEarnings = completedReferredVisits.reduce((sum, visit) => sum + referralShare(visit), 0);
+  const pendingReferralEarnings = referredVisits
+    .filter(isPendingNurseApproval)
+    .reduce((sum, visit) => sum + referralShare(visit), 0);
 
   // Converted Patient Leads (Completed service booking or marked Converted)
   const myConvertedPatientLeads = myPatientLeads.filter((l) => {
@@ -533,22 +532,11 @@ export function calculateNurseMetrics(
 
   const referralCode = nurse.referralCode || generateNurseReferralCode(nurse.name, nurse.id, nurse.phone || '');
 
-  // Duty earnings (70% service charge for completed visits): strictly 0 if no visits have been completed.
-  const finalCompletedVisitsEarnings = completedVisits.length === 0
-    ? 0
-    : (completedVisitsEarnings > 0
-        ? completedVisitsEarnings
-        : (nurse.earningsPending !== undefined && nurse.earningsPending !== null && !isNaN(Number(nurse.earningsPending))
-            ? Number(nurse.earningsPending)
-            : 0));
-
-  const finalReferralEarnings = (nurse.referralEarningsRupees !== undefined && nurse.referralEarningsRupees !== null && !isNaN(Number(nurse.referralEarningsRupees)))
-    ? Number(nurse.referralEarningsRupees)
-    : calculatedReferralEarnings;
-
-  const finalTotalMoney = (finalCompletedVisitsEarnings === 0 && finalReferralEarnings === 0)
-    ? 0
-    : (finalCompletedVisitsEarnings + finalReferralEarnings);
+  const finalReferralEarnings = completedReferredVisits.length > 0
+    ? calculatedReferralEarnings
+    : (nurse.referralEarningsRupees || 0);
+  const finalTotalMoney = completedVisitsEarnings + finalReferralEarnings;
+  const automaticPendingEarnings = pendingApprovalVisitsEarnings + pendingReferralEarnings;
 
   return {
     myVisits,
@@ -558,7 +546,7 @@ export function calculateNurseMetrics(
     activeVisitsCount: activeVisits.length,
     completedVisitsCount: completedVisits.length,
     pendingApprovalVisitsCount: pendingApprovalVisits.length,
-    completedVisitsEarnings: finalCompletedVisitsEarnings,
+    completedVisitsEarnings,
     pendingApprovalVisitsEarnings,
     myLeads: myAllLeadsCombined,
     myConvertedLeads,
@@ -576,6 +564,9 @@ export function calculateNurseMetrics(
     nurseConvertedCount,
     referralEarnings: finalReferralEarnings,
     totalMoney: finalTotalMoney,
+    receivedEarnings: nurse.receivedEarningsOverride ?? finalTotalMoney,
+    pendingEarnings: nurse.pendingEarningsOverride ?? automaticPendingEarnings,
+    automaticPendingEarnings,
     totalPoints,
     referralCode
   };

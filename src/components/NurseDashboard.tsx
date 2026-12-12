@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   NurseProfile,
+  NurseEarningsHistoryEntry,
   NurseLead,
   Booking,
   HyderabadArea,
@@ -52,8 +53,9 @@ import {
   getPrescriptionStorageObject,
   uploadCertificateToCloudflareBucket
 } from '../lib/cloudflareStorage';
-import { generateNurseReferralCode } from '../lib/supabase';
-import { calculateNurseMetrics, deduplicateBookings, deduplicateLeads, findMatchingLeadForNurse } from '../lib/nurseCalculations';
+import { dbFetchNurseEarningsHistory, supabase } from '../lib/supabase';
+import { calculateNurseMetrics, deduplicateBookings, deduplicateLeads } from '../lib/nurseCalculations';
+import { isNurseApproved, resolveNurseStatus } from '../lib/nurseStatus';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { formatDateDDMMYY, formatDateTimeDDMMYY } from '../lib/dateUtils';
 
@@ -109,6 +111,7 @@ interface NurseDashboardProps {
   services?: ServiceItem[];
   onAddNewLead: (lead: NurseLead) => void;
   onUpdateNurse: (nurse: NurseProfile) => void;
+  onUpdateNurseLocation: (serviceArea: string) => Promise<void>;
   onReassignBooking?: (bookingId: string, targetNurseId: string) => void;
   onUpdateBooking?: (bookingId: string, updates: Partial<Booking>) => Promise<boolean | void> | void;
   onRefreshData?: () => Promise<void> | void;
@@ -123,6 +126,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   services = [],
   onAddNewLead,
   onUpdateNurse,
+  onUpdateNurseLocation,
   onReassignBooking,
   onUpdateBooking,
   onRefreshData
@@ -131,22 +135,19 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   const leads = useMemo(() => deduplicateLeads(rawLeads), [rawLeads]);
   const serviceList = services;
   const liveNurse = useMemo(() => {
-    const matched = allNurses?.find((n) =>
-      (currentNurse?.id && n.id === currentNurse.id) ||
+    const matched = allNurses?.find((n) => n.id === currentNurse?.id) || allNurses?.find((n) =>
       (n.phone && currentNurse?.phone && n.phone.replace(/\D/g, '') === currentNurse.phone.replace(/\D/g, '')) ||
       (n.email && currentNurse?.email && n.email.toLowerCase().trim() === currentNurse.email.toLowerCase().trim())
     );
     const base = matched || currentNurse || null;
     if (!base) return null;
     const certUrl = matched?.certificateUrl || currentNurse?.certificateUrl || base.certificateUrl;
-    const isAct = matched?.status === 'Active' || currentNurse?.status === 'Active';
-    const isPending = (matched?.status === 'Pending Verification' || currentNurse?.status === 'Pending Verification' || base.status === 'Pending Verification') && !isAct;
-    const isVer = !isPending && Boolean(matched?.certificateVerified || currentNurse?.certificateVerified || base.certificateVerified || isAct);
+    const status = resolveNurseStatus(base.status, currentNurse?.status, base.certificateVerified);
     return {
       ...base,
       certificateUrl: certUrl,
-      certificateVerified: isVer,
-      status: isPending ? 'Pending Verification' : (isVer ? 'Active' : (base.status || 'Active'))
+      certificateVerified: isNurseApproved(status, base.certificateVerified),
+      status
     } as NurseProfile;
   }, [allNurses, currentNurse]);
 
@@ -168,13 +169,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
     certificateVerified: false
   };
 
-  const matchingLead = useMemo(() => findMatchingLeadForNurse(nurse, leads), [nurse, leads]);
-  const isPendingNurse = nurse.status === 'Pending Verification' && !nurse.certificateVerified;
-  const isNurseVerified = !isPendingNurse && Boolean(
-    nurse.certificateVerified ||
-    nurse.status === 'Active' ||
-    (matchingLead && (matchingLead.status === 'Approved' || matchingLead.status === 'Converted'))
-  );
+  const isNurseVerified = isNurseApproved(nurse.status, nurse.certificateVerified);
 
   // Ultra-simple 5 tabs with easy English words
   const [activeTab, setActiveTab] = useState<'home' | 'visits' | 'add-patient' | 'my-money' | 'profile'>('home');
@@ -212,30 +207,33 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   const [certUploadSuccess, setCertUploadSuccess] = useState('');
   const [certUploading, setCertUploading] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
-  const [historyFilter, setHistoryFilter] = useState<'all' | 'duty' | 'referral' | 'pending' | 'points'>('all');
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'duty' | 'referral' | 'pending' | 'points' | 'settlement'>('all');
+  const [earningsHistory, setEarningsHistory] = useState<NurseEarningsHistoryEntry[]>([]);
+  const [earningsHistoryStatus, setEarningsHistoryStatus] = useState('');
+  useEffect(() => {
+    if (!isHistoryModalOpen || !nurse.id) return;
+    let active = true;
+    setEarningsHistory([]);
+    setEarningsHistoryStatus('Loading settlement history…');
+    dbFetchNurseEarningsHistory(nurse.id).then((entries) => {
+      if (!active) return;
+      setEarningsHistory(entries);
+      setEarningsHistoryStatus('');
+    }).catch((error) => {
+      if (active) setEarningsHistoryStatus(error instanceof Error ? error.message : 'Could not load settlement history.');
+    });
+    return () => { active = false; };
+  }, [isHistoryModalOpen, nurse.id, nurse.receivedEarningsOverride, nurse.pendingEarningsOverride]);
   const [visitFilter, setVisitFilter] = useState<'all' | 'active' | 'completed' | 'rejected'>('all');
   const [showPointsProgram, setShowPointsProgram] = useState<boolean>(false);
 
   // Lock body scroll and pause Lenis momentum scroll while any modal is open
   useBodyScrollLock(isHistoryModalOpen || isRxModalOpen || isInvoiceModalOpen || certModalOpen);
 
-  // Profile Name & Experience Edit State
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [editedName, setEditedName] = useState(nurse.name);
-  const [editedExp, setEditedExp] = useState(String(nurse.experienceYears || 4));
-  const [editedServiceArea, setEditedServiceArea] = useState(nurse.serviceArea || 'Gachibowli');
-  const [editedCurrentlyWorkingAt, setEditedCurrentlyWorkingAt] = useState(nurse.currentlyWorkingAt || '');
-  const [profileUpdateMsg, setProfileUpdateMsg] = useState('');
-
-  // Keep editedName and editedExp in sync with external nurse updates when not in edit mode
-  useEffect(() => {
-    if (!isEditingProfile) {
-      setEditedName(nurse.name);
-      setEditedExp(String(nurse.experienceYears || 4));
-      setEditedServiceArea(nurse.serviceArea || 'Gachibowli');
-      setEditedCurrentlyWorkingAt(nurse.currentlyWorkingAt || '');
-    }
-  }, [nurse.name, nurse.experienceYears, nurse.currentlyWorkingAt, isEditingProfile]);
+  const [editedServiceArea, setEditedServiceArea] = useState('');
+  const [isSavingLocation, setIsSavingLocation] = useState(false);
+  const [profileUpdateMsg, setProfileUpdateMsg] = useState<{ text: string; isError: boolean } | null>(null);
 
   // Referral Link Copy
   const [copiedCode, setCopiedCode] = useState(false);
@@ -249,7 +247,6 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
     pendingApprovalVisits,
     pendingApprovalVisitsCount,
     pendingApprovalVisitsEarnings,
-    completedVisitsEarnings,
     myLeads,
     myConvertedLeads,
     myPatientLeads,
@@ -261,15 +258,16 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
     nurseLeadsCount,
     nurseConvertedCount,
     completedReferredVisits,
-    referralEarnings: calculatedMoney,
-    totalMoney,
+    receivedEarnings,
+    pendingEarnings,
     totalPoints,
     referralCode
   } = metrics;
+  const totalEarnings = receivedEarnings + pendingEarnings;
 
   interface TransactionLedgerItem {
     id: string;
-    category: 'duty' | 'pending' | 'referral' | 'points';
+    category: 'duty' | 'pending' | 'referral' | 'points' | 'settlement';
     title: string;
     description: string;
     date: string;
@@ -277,10 +275,20 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
     points?: number;
     status: 'Settled' | 'Pending Approval' | 'Credited';
     bookingId?: string;
+    balanceChange?: string;
   }
 
   const transactions: TransactionLedgerItem[] = useMemo(() => {
-    const list: TransactionLedgerItem[] = [];
+    const list: TransactionLedgerItem[] = earningsHistory.map((entry) => ({
+      id: `settlement-${entry.id}`,
+      category: 'settlement',
+      title: `${entry.bucket === 'received' ? 'Received amount' : 'Pending earnings'}${entry.automatic ? ' returned to automatic' : ' adjusted by admin'}`,
+      description: entry.reason,
+      date: formatDateTimeDDMMYY(entry.recordedAt),
+      amount: Math.round((entry.newAmount - entry.previousAmount) * 100) / 100,
+      balanceChange: `₹${entry.previousAmount.toLocaleString('en-IN')} → ₹${entry.newAmount.toLocaleString('en-IN')}`,
+      status: 'Settled'
+    }));
 
     // 1. Completed Duty Visits (70%)
     completedVisits.forEach((v) => {
@@ -345,7 +353,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
     });
 
     return list;
-  }, [completedVisits, pendingApprovalVisits, completedReferredVisits, myConvertedLeads]);
+  }, [completedVisits, pendingApprovalVisits, completedReferredVisits, myConvertedLeads, earningsHistory]);
 
   const filteredTransactions = useMemo(() => {
     if (historyFilter === 'all') return transactions;
@@ -633,7 +641,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
               title="Click to view Duty & Referral Earnings"
             >
               <div style={{ fontSize: '0.7rem', color: '#92400E', fontWeight: 600 }}>Earnings</div>
-              <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#B45309' }}>₹{totalMoney.toLocaleString('en-IN')}</div>
+              <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#B45309' }}>₹{totalEarnings.toLocaleString('en-IN')}</div>
             </div>
             <a
               href="https://wa.me/917569657371"
@@ -890,19 +898,12 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                   </div>
                 </div>
                 <div style={{ fontSize: '2rem', fontWeight: 900, color: '#059669', margin: '0.4rem 0' }}>
-                  ₹{totalMoney}
+                  ₹{totalEarnings.toLocaleString('en-IN')}
                 </div>
-                {pendingApprovalVisitsEarnings > 0 ? (
-                  <div style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                    <span>+₹{pendingApprovalVisitsEarnings} waiting admin approval</span>
-                    <ChevronRight size={14} />
-                  </div>
-                ) : (
-                  <div style={{ fontSize: '0.82rem', color: '#059669', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                    <span>70% Duty + 10% Referrals</span>
-                    <ChevronRight size={14} />
-                  </div>
-                )}
+                <div style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 700, display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                  <span>₹{receivedEarnings.toLocaleString('en-IN')} received</span>
+                  <span>₹{pendingEarnings.toLocaleString('en-IN')} pending</span>
+                </div>
               </div>
             </div>
 
@@ -2067,22 +2068,15 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
               gap: '1rem'
             }}>
               <div>
-                <div style={{ fontSize: '0.85rem', color: '#D1FAE5', fontWeight: 600 }}>Total Rupee Earnings (Percentage)</div>
-                <div style={{ fontSize: '2.4rem', fontWeight: 900, color: '#FFFFFF', margin: '0.2rem 0' }}>
-                  ₹{totalMoney}
-                </div>
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
-                  <span style={{ fontSize: '0.76rem', background: 'rgba(255,255,255,0.2)', padding: '2px 8px', borderRadius: 6, color: '#FFFFFF', fontWeight: 700 }}>
-                    💰 ₹{completedVisitsEarnings} from {completedVisits.length} Completed Visits (70%)
-                  </span>
-                  <span style={{ fontSize: '0.76rem', background: 'rgba(255,255,255,0.2)', padding: '2px 8px', borderRadius: 6, color: '#FFFFFF', fontWeight: 700 }}>
-                    👥 ₹{calculatedMoney} from {completedReferredVisits.length} Completed Patient Referrals (10%)
-                  </span>
-                  {pendingApprovalVisitsEarnings > 0 && (
-                    <span style={{ fontSize: '0.76rem', background: '#FEF3C7', border: '1px solid #FDE68A', padding: '2px 8px', borderRadius: 6, color: '#92400E', fontWeight: 800 }}>
-                      ⏳ ₹{pendingApprovalVisitsEarnings} from {pendingApprovalVisitsCount} Visits (Pending Admin Approval)
-                    </span>
-                  )}
+                <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ fontSize: '0.85rem', color: '#D1FAE5', fontWeight: 600 }}>Received Amount</div>
+                    <strong style={{ fontSize: '1.8rem' }}>₹{receivedEarnings.toLocaleString('en-IN')}</strong>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.85rem', color: '#D1FAE5', fontWeight: 600 }}>Pending Earnings</div>
+                    <strong style={{ fontSize: '1.8rem' }}>₹{pendingEarnings.toLocaleString('en-IN')}</strong>
+                  </div>
                 </div>
               </div>
 
@@ -2198,7 +2192,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                     View Transaction History & Ledger
                   </div>
                   <div style={{ fontSize: '0.74rem', color: '#64748B' }}>
-                    Detailed statement of 70% duties, 10% referrals & points
+                    Earnings, settlement reasons, and points
                   </div>
                 </div>
               </div>
@@ -2449,10 +2443,10 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                                   <div>
                                     <div style={{ fontWeight: 800, fontSize: '0.9rem', color: isNurseRejected ? '#991B1B' : '#0F172A' }}>
-                                      {nurseLead.referredNurseName || nurseLead.nurseName || 'Referred Nurse'}
+                                      {nurseLead.referredNurseName || nurseLead.patientName || 'Referred Nurse'}
                                     </div>
                                     <div style={{ fontSize: '0.76rem', color: isNurseRejected ? '#7F1D1D' : '#64748B', marginTop: '1px' }}>
-                                      {nurseLead.referredNursePhone || nurseLead.patientPhone || 'No Phone'} • {nurseLead.area || 'Hyderabad'}
+                                      {nurseLead.area || 'Hyderabad'}
                                     </div>
                                   </div>
 
@@ -2527,9 +2521,8 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setEditedName(nurse.name);
-                    setEditedExp(String(nurse.experienceYears || 4));
-                    setEditedServiceArea(nurse.serviceArea || 'Gachibowli');
+                    setEditedServiceArea(nurse.serviceArea || '');
+                    setProfileUpdateMsg(null);
                     setIsEditingProfile(true);
                   }}
                   className="btn btn-outline"
@@ -2544,136 +2537,77 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                     cursor: 'pointer'
                   }}
                 >
-                  Edit Name & Experience
+                  Edit Location
                 </button>
               )}
             </div>
 
             {profileUpdateMsg && (
-              <div style={{
-                background: '#ECFDF5',
-                border: '1px solid #A7F3D0',
-                color: '#065F46',
+              <div role={profileUpdateMsg.isError ? 'alert' : 'status'} style={{
+                background: profileUpdateMsg.isError ? '#FEF2F2' : '#ECFDF5',
+                border: `1px solid ${profileUpdateMsg.isError ? '#FECDD3' : '#A7F3D0'}`,
+                color: profileUpdateMsg.isError ? '#991B1B' : '#065F46',
                 padding: '0.65rem 1rem',
                 borderRadius: 8,
                 fontSize: '0.85rem',
                 fontWeight: 700,
                 marginBottom: '1rem'
               }}>
-                {profileUpdateMsg}
+                {profileUpdateMsg.text}
               </div>
             )}
 
             {isEditingProfile ? (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!editedName.trim()) return;
-                  onUpdateNurse({
-                    ...nurse,
-                    name: editedName.trim(),
-                    experienceYears: Number(editedExp) || 4,
-                    serviceArea: editedServiceArea.trim() || nurse.serviceArea,
-                    currentlyWorkingAt: editedCurrentlyWorkingAt.trim() || nurse.currentlyWorkingAt
-                  });
-                  setIsEditingProfile(false);
-                  setProfileUpdateMsg('✓ Profile name, workplace, and experience updated successfully!');
-                  setTimeout(() => setProfileUpdateMsg(''), 4000);
+                  const serviceArea = editedServiceArea.trim();
+                  if (!serviceArea || isSavingLocation) return;
+                  setIsSavingLocation(true);
+                  setProfileUpdateMsg(null);
+                  try {
+                    await onUpdateNurseLocation(serviceArea);
+                    setIsEditingProfile(false);
+                    setProfileUpdateMsg({ text: 'Service location saved.', isError: false });
+                  } catch (error) {
+                    setProfileUpdateMsg({
+                      text: error instanceof Error ? error.message : 'Could not save your service location.',
+                      isError: true
+                    });
+                  } finally {
+                    setIsSavingLocation(false);
+                  }
                 }}
                 style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}
               >
                 <div>
-                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '0.35rem' }}>
-                    Full Name *
-                  </label>
+                  <label className="form-label" htmlFor="nurse-service-location">Service location</label>
                   <input
-                    type="text"
-                    required
-                    value={editedName}
-                    onChange={(e) => setEditedName(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '0.55rem 0.85rem',
-                      borderRadius: 8,
-                      border: '1px solid #CBD5E1',
-                      fontSize: '0.92rem'
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '0.35rem' }}>
-                    Where Currently Working (Hospital / Clinic) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editedCurrentlyWorkingAt}
-                    onChange={(e) => setEditedCurrentlyWorkingAt(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '0.55rem 0.85rem',
-                      borderRadius: 8,
-                      border: '1px solid #CBD5E1',
-                      fontSize: '0.92rem'
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '0.35rem' }}>
-                    Service Area in Hyderabad *
-                  </label>
-                  <input
-                    list="hyderabad-areas"
+                    id="nurse-service-location"
+                    className="form-control"
+                    list="nurse-service-areas"
                     required
                     placeholder="e.g. Madhapur"
                     value={editedServiceArea}
+                    disabled={isSavingLocation}
                     onChange={(e) => setEditedServiceArea(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '0.55rem 0.85rem',
-                      borderRadius: 8,
-                      border: '1px solid #CBD5E1',
-                      fontSize: '0.92rem'
-                    }}
                   />
+                  <datalist id="nurse-service-areas">
+                    {HYDERABAD_AREAS.map((area) => <option key={area} value={area} />)}
+                  </datalist>
                 </div>
-
-                <div>
-                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '0.35rem' }}>
-                    Clinical Experience (Years) *
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={50}
-                    required
-                    value={editedExp}
-                    onChange={(e) => setEditedExp(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '0.55rem 0.85rem',
-                      borderRadius: 8,
-                      border: '1px solid #CBD5E1',
-                      fontSize: '0.92rem'
-                    }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.5rem' }}>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    style={{ borderRadius: 8, padding: '0.5rem 1.25rem', fontSize: '0.85rem', fontWeight: 700 }}
-                  >
-                    Save Changes
+                <div style={{ display: 'flex', gap: '0.6rem' }}>
+                  <button type="submit" className="btn btn-primary" disabled={isSavingLocation || !editedServiceArea.trim()}>
+                    {isSavingLocation ? 'Saving…' : 'Save Location'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setIsEditingProfile(false)}
                     className="btn btn-outline"
-                    style={{ borderRadius: 8, padding: '0.5rem 1rem', fontSize: '0.85rem' }}
+                    disabled={isSavingLocation}
+                    onClick={() => {
+                      setIsEditingProfile(false);
+                      setProfileUpdateMsg(null);
+                    }}
                   >
                     Cancel
                   </button>
@@ -2747,7 +2681,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
             <div style={{ marginTop: '1.5rem', textAlign: 'center' }}>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   try {
                     sessionStorage.removeItem('xn_auth_user');
                     sessionStorage.removeItem('xn_auth_user_nurse');
@@ -2757,6 +2691,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                     if (legacy && legacy.includes('"role":"nurse"')) {
                       localStorage.removeItem('xn_auth_user');
                     }
+                    await supabase.auth.signOut({ scope: 'local' });
                     window.location.href = '/login?portal=nurse';
                   } catch { }
                 }}
@@ -3580,13 +3515,13 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                   boxShadow: '0 2px 4px rgba(16, 185, 129, 0.06)'
                 }}>
                   <div style={{ fontSize: '0.72rem', color: '#065F46', fontWeight: 700, textTransform: 'uppercase' }}>
-                    Finalized Earnings
+                    Received Amount
                   </div>
                   <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#059669', margin: '0.15rem 0' }}>
-                    ₹{totalMoney}
+                    ₹{receivedEarnings.toLocaleString('en-IN')}
                   </div>
                   <div style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                    {completedVisits.length} Duties + {completedReferredVisits.length} Referrals
+                    {nurse.receivedEarningsOverride != null ? 'Entered by admin' : 'Verified bookings and referrals'}
                   </div>
                 </div>
 
@@ -3598,13 +3533,13 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                   boxShadow: '0 2px 4px rgba(245, 158, 11, 0.06)'
                 }}>
                   <div style={{ fontSize: '0.72rem', color: '#92400E', fontWeight: 700, textTransform: 'uppercase' }}>
-                    Pending Admin Approval
+                    Pending Earnings
                   </div>
                   <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#D97706', margin: '0.15rem 0' }}>
-                    ₹{pendingApprovalVisitsEarnings}
+                    ₹{pendingEarnings.toLocaleString('en-IN')}
                   </div>
                   <div style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                    {pendingApprovalVisitsCount} Visit{pendingApprovalVisitsCount !== 1 ? 's' : ''} Completed by Nurse
+                    {nurse.pendingEarningsOverride != null ? 'Entered by admin' : 'Awaiting admin approval'}
                   </div>
                 </div>
 
@@ -3645,6 +3580,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                   { id: 'all', label: `All (${transactions.length})` },
                   { id: 'duty', label: `70% Duties (${transactions.filter(t => t.category === 'duty').length})` },
                   { id: 'referral', label: `10% Referrals (${transactions.filter(t => t.category === 'referral').length})` },
+                  { id: 'settlement', label: `Settlements (${earningsHistory.length})` },
                   { id: 'pending', label: `Pending Approval (${transactions.filter(t => t.category === 'pending').length})` },
                   { id: 'points', label: `Points (${transactions.filter(t => t.category === 'points').length})` }
                 ].map((tab) => {
@@ -3680,7 +3616,10 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                 flexDirection: 'column',
                 gap: '0.65rem'
               }}>
-                {filteredTransactions.length === 0 ? (
+                {earningsHistoryStatus && (historyFilter === 'all' || historyFilter === 'settlement') && (
+                  <p role="status" style={{ fontSize: '0.85rem', color: '#475569', margin: 0 }}>{earningsHistoryStatus}</p>
+                )}
+                {filteredTransactions.length === 0 && !(historyFilter === 'settlement' && earningsHistoryStatus) ? (
                   <div style={{
                     padding: '3rem 1rem',
                     textAlign: 'center',
@@ -3692,7 +3631,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                     <Coins size={36} style={{ color: '#94A3B8', margin: '0 auto 0.5rem' }} />
                     <div style={{ fontWeight: 800, color: '#334155', fontSize: '0.95rem' }}>No Transactions In This Category</div>
                     <div style={{ fontSize: '0.8rem', color: '#64748B', marginTop: '0.25rem' }}>
-                      Transactions will appear automatically as you complete patient visits and convert referrals.
+                      {historyFilter === 'settlement' ? 'Admin earnings adjustments will appear here.' : 'Transactions will appear as visits and referrals are completed.'}
                     </div>
                   </div>
                 ) : (
@@ -3701,6 +3640,8 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                     const isPoints = tx.category === 'points';
                     const isDuty = tx.category === 'duty';
                     const isReferral = tx.category === 'referral';
+                    const isSettlement = tx.category === 'settlement';
+                    const isDeduction = (tx.amount ?? 0) < 0;
 
                     return (
                       <div
@@ -3734,6 +3675,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                             {isPoints && <Sparkles size={20} />}
                             {isReferral && <TrendingUp size={20} />}
                             {isDuty && <CheckCircle2 size={20} />}
+                            {isSettlement && <Coins size={20} />}
                           </div>
                           <div>
                             <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A' }}>
@@ -3742,6 +3684,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                             <div style={{ fontSize: '0.78rem', color: '#64748B', marginTop: '0.15rem' }}>
                               {tx.description}
                             </div>
+                            {tx.balanceChange && <div style={{ fontSize: '0.75rem', color: '#475569' }}>{tx.balanceChange}</div>}
                             <div style={{ fontSize: '0.72rem', color: '#94A3B8', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                               <span>📅 {tx.date}</span>
                               {tx.bookingId && <span>• ID: #{tx.bookingId}</span>}
@@ -3754,9 +3697,9 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                             <div style={{
                               fontSize: '1.05rem',
                               fontWeight: 900,
-                              color: isPending ? '#D97706' : '#059669'
+                              color: isDeduction ? '#B91C1C' : (isPending ? '#D97706' : '#059669')
                             }}>
-                              +{isPending ? `₹${tx.amount}` : `₹${tx.amount}`}
+                              {isDeduction ? '−' : (tx.amount > 0 ? '+' : '')}₹{Math.abs(tx.amount).toLocaleString('en-IN')}
                             </div>
                           )}
                           {tx.points !== undefined && (
@@ -3777,7 +3720,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                             color: isPending ? '#92400E' : (isPoints ? '#6B21A8' : '#047857'),
                             border: `1px solid ${isPending ? '#FDE68A' : (isPoints ? '#E9D5FF' : '#A7F3D0')}`
                           }}>
-                            {tx.status === 'Pending Approval' ? '⏳ Pending Approval' : (isPoints ? '⭐ 50 Pts Credited' : '✓ Credited')}
+                            {isSettlement ? (isDeduction ? 'Deducted' : tx.amount ? 'Added' : 'Settings updated') : tx.status === 'Pending Approval' ? '⏳ Pending Approval' : (isPoints ? '⭐ 50 Pts Credited' : '✓ Credited')}
                           </span>
                         </div>
                       </div>

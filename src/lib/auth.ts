@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { AppUser } from '../types';
+import { isNurseApprovalBlocked, isNurseApproved, resolveNurseStatus } from './nurseStatus';
 
 // ============================================================================
 // HARDENED ENTERPRISE AUTHENTICATION SERVICE
@@ -112,7 +113,7 @@ export async function authenticateUserSecure(
 
       const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: emailToAuth,
-        password: cleanSecret
+        password: secret
       });
 
       if (!authError && authData?.user) {
@@ -129,7 +130,8 @@ export async function authenticateUserSecure(
         }
 
         const verifiedUser: AppUser = {
-          id: authData.user.id,
+          id: roleFromMeta === 'nurse' && typeof authData.user.app_metadata?.nurse_id === 'string'
+            ? authData.user.app_metadata.nurse_id : authData.user.id,
           role: roleFromMeta,
           identifier: authData.user.email || cleanId,
           name: authData.user.user_metadata?.name || 'Authorized Staff',
@@ -246,19 +248,15 @@ export async function authenticateUserSecure(
 
             liveNurseRecord = liveNurse;
 
-            if (liveNurse && (liveNurse.status === 'Removed' || liveNurse.status === 'Deleted' || liveNurse.status === 'Inactive' || liveNurse.status === 'Suspended' || liveNurse.status === 'Terminated')) {
+            const nurseStatus = resolveNurseStatus(liveNurse?.status, matchedUser.status, Boolean(liveNurse?.certificate_verified));
+            if (isNurseApprovalBlocked(nurseStatus) && nurseStatus !== 'Pending Verification') {
               return {
                 success: false,
-                message: 'Access denied. This nurse account has been removed or deactivated.'
+                message: nurseStatus === 'Rejected' ? 'Your nurse profile was rejected by Admin.' : 'Access denied. This nurse account is deactivated.'
               };
             }
 
-            const isApprovedNurse = Boolean(
-              (liveNurse && (liveNurse.status === 'Active' || liveNurse.certificate_verified)) ||
-              (matchedUser.status === 'Active' || (matchedUser as any).certificateVerified)
-            );
-
-            if (!isApprovedNurse && (liveNurse?.status === 'Pending Verification' || matchedUser.status === 'Pending Verification')) {
+            if (nurseStatus === 'Pending Verification') {
               return {
                 success: false,
                 message: 'Your profile is pending Admin verification. Please wait for approval before logging in.'
@@ -319,10 +317,8 @@ export async function authenticateUserSecure(
           if (matchedUser.identifier) clearFailedAttempts(matchedUser.identifier.toLowerCase());
           if (matchedUser.phone) clearFailedAttempts(matchedUser.phone.toLowerCase());
 
-          const isApprovedNurse = matchedUser.role === 'nurse' && Boolean(
-            (liveNurseRecord && (liveNurseRecord.status === 'Active' || liveNurseRecord.certificate_verified)) ||
-            (matchedUser.status === 'Active' || (matchedUser as any).certificateVerified)
-          );
+          const nurseStatus = resolveNurseStatus(liveNurseRecord?.status, matchedUser.status, Boolean(liveNurseRecord?.certificate_verified));
+          const isApprovedNurse = matchedUser.role === 'nurse' && isNurseApproved(nurseStatus, Boolean(liveNurseRecord?.certificate_verified));
           const nurseCertUrl = (liveNurseRecord?.certificate_url || matchedUser.certificate_url || (matchedUser as any).certificateUrl) || undefined;
 
           return {
@@ -335,7 +331,7 @@ export async function authenticateUserSecure(
               pin: '••••', // Never expose plaintext pin
               phone: matchedUser.phone,
               email: matchedUser.email,
-              status: isApprovedNurse ? 'Active' : (matchedUser.status || 'Pending Verification'),
+              status: matchedUser.role === 'nurse' ? nurseStatus : (matchedUser.status || 'Pending Verification'),
               designation: matchedUser.designation,
               serviceArea: (matchedUser as any).service_area || (matchedUser as any).serviceArea,
               certificateUrl: nurseCertUrl,
