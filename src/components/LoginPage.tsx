@@ -462,12 +462,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     const cleanPin = pin.trim();
     if (!cleanPin) {
-      setErrorMsg(role === 'admin' ? 'Enter your admin account password.' : role === 'doctor' ? 'Please enter your 4-digit security PIN.' : 'Please enter your PIN or account password.');
+      setErrorMsg(role === 'admin' ? 'Enter your admin PIN.' : role === 'doctor' ? 'Please enter your 4-digit security PIN.' : 'Please enter your PIN or account password.');
       return;
     }
 
-    if (role === 'doctor' && !/^\d{4}$/.test(cleanPin)) {
-      setErrorMsg('PIN must be exactly 4 numeric digits (0-9).');
+    if ((role === 'doctor' || role === 'admin') && !/^\d{4}$/.test(cleanPin)) {
+      setErrorMsg(`${role === 'admin' ? 'Admin PIN' : 'PIN'} must be exactly 4 numeric digits (0-9).`);
       return;
     }
 
@@ -475,7 +475,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     try {
       // Authenticate strictly against the active portal role (nurse, doctor, or admin)
-      const credential = role !== 'admin' && /^\d{4}$/.test(cleanPin) ? cleanPin : pin;
+      const credential = role === 'admin' || /^\d{4}$/.test(cleanPin) ? cleanPin : pin;
       const authResult = await dbVerifyUserPin(role, identifier.trim(), credential);
 
       if (!authResult.success) {
@@ -808,19 +808,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <div className="form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <label className="form-label">
-                    {role === 'admin' ? 'Password' : role === 'doctor' ? '4-Digit Security PIN' : 'PIN or Password'}
+                    {role === 'admin' || role === 'doctor' ? '4-Digit PIN' : 'PIN or Password'}
                   </label>
                 </div>
                 <div className="login-input-wrap" style={{ position: 'relative' }}>
                   <Lock size={17} className="input-icon" />
                   <input
                     type={showPin ? 'text' : 'password'}
-                    inputMode={role === 'doctor' ? 'numeric' : undefined}
-                    maxLength={role === 'doctor' ? 4 : undefined}
-                    pattern={role === 'doctor' ? '\\d{4}' : undefined}
+                    inputMode={role === 'admin' || role === 'doctor' ? 'numeric' : undefined}
+                    maxLength={role === 'admin' || role === 'doctor' ? 4 : undefined}
+                    pattern={role === 'admin' || role === 'doctor' ? '\\d{4}' : undefined}
                     value={pin}
                     onChange={(e) => {
-                      setPin(role === 'doctor' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value);
+                      setPin(role === 'admin' || role === 'doctor' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value);
                     }}
                     autoComplete="current-password"
                     style={{ letterSpacing: '0.45rem', fontSize: '1.2rem', fontWeight: 700 }}
@@ -846,7 +846,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </button>
                 </div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--neutral-500)', marginTop: '0.35rem' }}>
-                  {role === 'admin' ? 'Use your Supabase admin account to sign in.' : role === 'doctor' ? 'Enter your 4-digit PIN.' : 'Use your account password to access the settlement ledger.'}
+                  {role === 'admin' ? 'Enter your registered admin PIN. Earnings use this same sign-in.' : role === 'doctor' ? 'Enter your 4-digit PIN.' : 'Use your account password to access the settlement ledger.'}
                 </div>
               </div>
 

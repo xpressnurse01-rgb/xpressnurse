@@ -95,7 +95,7 @@ export function getAdminUserFromSession(session: Session | null): AppUser | null
 /**
  * Hardened Server-Backed Authentication
  * 1. Checks rate-limiting / brute-force throttle
- * 2. Authenticates admins through Supabase Auth and supports legacy PIN login for other staff
+ * 2. Authenticates admins through the server-side PIN bridge and staff through Supabase Auth or legacy PIN
  * 3. Never returns or stores credentials in plaintext
  */
 export async function authenticateUserSecure(
@@ -111,7 +111,10 @@ export async function authenticateUserSecure(
     return { success: false, message: 'Please enter both your identifier and credentials.' };
   }
   if (expectedRole === 'admin' && !cleanId.includes('@')) {
-    return { success: false, message: 'Enter your admin account email and password.' };
+    return { success: false, message: 'Enter your admin email and PIN.' };
+  }
+  if (expectedRole === 'admin' && !/^\d{4}$/.test(cleanSecret)) {
+    return { success: false, message: 'Admin PIN must be exactly 4 digits.' };
   }
 
   // 1. Rate-limit check
@@ -123,7 +126,51 @@ export async function authenticateUserSecure(
     };
   }
 
-  let adminAuthFailure = 'No Supabase Auth user was returned for this account.';
+  if (expectedRole === 'admin') {
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-pin-login', {
+        body: { email: cleanId, pin: cleanSecret }
+      });
+      if (error || !data?.access_token || !data?.refresh_token) {
+        const attempt = recordFailedAttempt(cleanId);
+        let message = typeof data?.message === 'string' ? data.message : '';
+        const context = (error as { context?: unknown } | null)?.context;
+        if (!message && context instanceof Response) {
+          try {
+            const errorBody = await context.clone().json();
+            if (typeof errorBody?.message === 'string') message = errorBody.message;
+          } catch {}
+        }
+        return {
+          success: false,
+          message: attempt.isLocked
+            ? `Too many PIN attempts. Try again in ${attempt.remainingSeconds} seconds.`
+            : message || 'Admin PIN sign-in is unavailable. Deploy the admin-pin-login Supabase function and PIN auth migration.'
+        };
+      }
+
+      const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token
+      });
+      if (sessionError) throw sessionError;
+      const admin = getAdminUserFromSession(sessionData.session);
+      if (!admin) {
+        await supabase.auth.signOut({ scope: 'local' });
+        return { success: false, message: 'This account does not have the verified admin role.' };
+      }
+      clearFailedAttempts(cleanId);
+      return { success: true, user: admin, message: 'Signed in as administrator.' };
+    } catch {
+      const attempt = recordFailedAttempt(cleanId);
+      return {
+        success: false,
+        message: attempt.isLocked
+          ? `Too many PIN attempts. Try again in ${attempt.remainingSeconds} seconds.`
+          : 'Admin PIN sign-in is unavailable. Deploy the admin-pin-login Supabase function and PIN auth migration.'
+      };
+    }
+  }
 
   try {
     // 2. Format identifier for Supabase Auth (if user was created in auth.users)
@@ -137,11 +184,9 @@ export async function authenticateUserSecure(
         password: secret
       });
 
-      if (authError) adminAuthFailure = authError.message;
-
       if (!authError && authData?.user) {
         const roleFromMeta = (authData.user.app_metadata?.role || authData.user.user_metadata?.role || 'nurse') as AppUser['role'];
-        if (expectedRole === 'admin' || roleFromMeta === 'admin') {
+        if (roleFromMeta === 'admin') {
           const admin = getAdminUserFromSession(authData.session);
           if (!admin) {
             await supabase.auth.signOut({ scope: 'local' });
@@ -181,18 +226,8 @@ export async function authenticateUserSecure(
         };
       }
     } catch (error) {
-      // Keep legacy staff login independent, but preserve the Supabase failure for admin diagnostics.
-      if (expectedRole === 'admin' && error instanceof Error) adminAuthFailure = error.message;
-    }
-
-    if (expectedRole === 'admin') {
-      const attempt = recordFailedAttempt(cleanId);
-      return {
-        success: false,
-        message: attempt.isLocked
-          ? `Too many sign-in attempts. Try again in ${attempt.remainingSeconds} seconds.`
-          : `Supabase admin sign-in failed: ${adminAuthFailure}. Use the password for an account in this project's Supabase Auth users. The legacy admin PIN is not a Supabase password.`
-      };
+      // Supabase Auth failure does not block the legacy staff PIN pathway.
+      void error;
     }
 
     // 3. Legacy PIN authentication for non-admin staff.

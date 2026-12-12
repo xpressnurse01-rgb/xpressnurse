@@ -65,13 +65,16 @@ describe('Admin login and payout access', () => {
 
   beforeEach(() => clearFailedAttempts(email));
 
-  it('uses the Admin Login session to save payouts without signing in again', async () => {
+  it('uses the Admin PIN session to save payouts without signing in again', async () => {
     const session = sessionWithRole('admin');
-    const signIn = vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({ data: { session, user: session.user }, error: null });
+    const invoke = vi.spyOn(supabase.functions, 'invoke').mockResolvedValue({
+      data: { access_token: session.access_token, refresh_token: session.refresh_token }, error: null
+    } as Awaited<ReturnType<typeof supabase.functions.invoke>>);
+    vi.spyOn(supabase.auth, 'setSession').mockResolvedValue({ data: { session, user: session.user }, error: null });
     vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session }, error: null });
     const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: null, error: null } as Awaited<ReturnType<typeof supabase.rpc>>);
 
-    await expect(authenticateUserSecure(email, 'sample-password', 'admin')).resolves.toMatchObject({
+    await expect(authenticateUserSecure(email, '1234', 'admin')).resolves.toMatchObject({
       success: true, user: { id: 'admin-id', role: 'admin' }
     });
     await dbRecordNurseEarningsChange('nurse-id', {
@@ -79,14 +82,14 @@ describe('Admin login and payout access', () => {
       automaticReceived: 0, automaticPending: 700, reason: 'Test payout'
     });
 
-    expect(signIn).toHaveBeenCalledExactlyOnceWith({ email, password: 'sample-password' });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('admin-pin-login', { body: { email, pin: '1234' } });
     expect(rpc).toHaveBeenCalledExactlyOnceWith('record_nurse_earnings_change', expect.objectContaining({ p_nurse_id: 'nurse-id' }));
   });
 
-  it('rejects a failed Admin Login without trying a legacy PIN', async () => {
-    vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
-      data: { user: null, session: null }, error: new AuthError('Invalid login credentials', 400)
-    });
+  it('rejects an invalid admin PIN without querying app_users from the browser', async () => {
+    vi.spyOn(supabase.functions, 'invoke').mockResolvedValue({
+      data: { message: 'Invalid admin email or PIN.' }, error: null
+    } as Awaited<ReturnType<typeof supabase.functions.invoke>>);
     const from = vi.spyOn(supabase, 'from');
 
     await expect(authenticateUserSecure(email, '1234', 'admin')).resolves.toMatchObject({ success: false });
@@ -95,10 +98,13 @@ describe('Admin login and payout access', () => {
 
   it('rejects a role stored only in editable user metadata', async () => {
     const session = sessionWithRole('nurse');
-    vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({ data: { session, user: session.user }, error: null });
+    vi.spyOn(supabase.functions, 'invoke').mockResolvedValue({
+      data: { access_token: session.access_token, refresh_token: session.refresh_token }, error: null
+    } as Awaited<ReturnType<typeof supabase.functions.invoke>>);
+    vi.spyOn(supabase.auth, 'setSession').mockResolvedValue({ data: { session, user: session.user }, error: null });
     const signOut = vi.spyOn(supabase.auth, 'signOut').mockResolvedValue({ error: null });
 
-    await expect(authenticateUserSecure(email, 'sample-password', 'admin')).resolves.toMatchObject({ success: false });
+    await expect(authenticateUserSecure(email, '1234', 'admin')).resolves.toMatchObject({ success: false });
     expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
 });
