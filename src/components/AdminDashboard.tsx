@@ -112,7 +112,6 @@ import {
 import { dbUpdateBooking, dbUpdateNurseById, supabase } from '../lib/supabase';
 
 interface AdminDashboardProps {
-  adminEmail?: string;
   bookings: Booking[];
   nurses: NurseProfile[];
   leads: NurseLead[];
@@ -213,7 +212,6 @@ export const matchNurseSkillToService = (
 };
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
-  adminEmail,
   bookings: rawBookings = [],
   nurses,
   leads: rawLeads = [],
@@ -10930,7 +10928,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           nurse={earningsNurse}
           automaticReceived={earningsMetrics.totalMoney}
           automaticPending={earningsMetrics.automaticPendingEarnings}
-          adminEmail={adminEmail}
           onSave={async (id, change) => {
             await onSaveNurseEarnings(id, change);
             if (editingNurse?.id === id) {

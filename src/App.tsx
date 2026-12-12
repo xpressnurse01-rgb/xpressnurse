@@ -3095,7 +3095,6 @@ export const App: React.FC = () => {
           {currentPath === '/admin' && (
             <AuthGuard user={authUser} requiredRole="admin" onNavigate={navigate}>
               <AdminDashboard
-                adminEmail={authUser?.role === 'admin' ? authUser.email : undefined}
                 bookings={uniqueBookings}
                 nurses={nurses}
                 leads={uniqueLeads}

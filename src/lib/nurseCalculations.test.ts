@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@supabase/supabase-js';
 import type { Booking, NurseEarningsChange, NurseProfile } from '../types';
 import { calculateNurseMetrics, calculateNursePayout, createNurseMetricsCalculator } from './nurseCalculations';
-import { dbFetchNurseEarningsHistory, dbFetchNurses, dbRecordNurseEarningsChange, dbUpdateNurseById, SettlementAdminVerificationRequired, supabase, verifySettlementAdmin } from './supabase';
+import { dbFetchNurseEarningsHistory, dbFetchNurses, dbRecordNurseEarningsChange, dbUpdateNurseById, hasVerifiedSettlementAdmin, SettlementAdminVerificationRequired, supabase } from './supabase';
 
 const nurse: NurseProfile = {
   id: 'nurse-1', name: 'Test Nurse', phone: '', email: '', qualification: 'Registered Nurse',
@@ -121,14 +121,14 @@ describe('settlement history', () => {
     expect(calculateNursePayout(800, 400, 0)).toBeNull();
   });
 
-  it('requires a trusted admin role when verifying in the payout form', async () => {
-    const session = testSession('admin-auth-user', { role: 'nurse' });
-    session.user.user_metadata.role = 'admin';
-    const signIn = vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({ data: { session, user: session.user }, error: null });
-    const signOut = vi.spyOn(supabase.auth, 'signOut').mockResolvedValue({ error: null });
-    await expect(verifySettlementAdmin(' admin@example.test ', 'example-password')).rejects.toThrow('needs the admin role');
-    expect(signIn).toHaveBeenCalledWith({ email: 'admin@example.test', password: 'example-password' });
-    expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+  it('uses the current login session and checks the trusted admin role', async () => {
+    const nurseSession = testSession('nurse-auth-user', { role: 'nurse' });
+    nurseSession.user.user_metadata.role = 'admin';
+    vi.spyOn(supabase.auth, 'getSession')
+      .mockResolvedValueOnce({ data: { session: nurseSession }, error: null })
+      .mockResolvedValueOnce({ data: { session: testSession('admin-auth-user', { role: 'admin' }) }, error: null });
+    await expect(hasVerifiedSettlementAdmin()).resolves.toBe(false);
+    await expect(hasVerifiedSettlementAdmin()).resolves.toBe(true);
   });
 
   it('sends the paired balance changes and reason in one authenticated RPC', async () => {

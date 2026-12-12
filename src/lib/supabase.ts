@@ -718,20 +718,9 @@ export async function hasVerifiedSettlementAdmin(): Promise<boolean> {
   return session?.user.app_metadata.role === 'admin';
 }
 
-export async function verifySettlementAdmin(email: string, password: string): Promise<void> {
-  const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-  if (error || !data.session) {
-    throw new Error(error?.status === 400 ? 'Check your Supabase admin email and password.' : 'Could not verify your admin account. Try again.');
-  }
-  if (data.user?.app_metadata.role !== 'admin') {
-    await supabase.auth.signOut({ scope: 'local' });
-    throw new Error('This Supabase account needs the admin role before it can record payouts.');
-  }
-}
-
 export async function dbRecordNurseEarningsChange(id: string, change: NurseEarningsChange): Promise<void> {
   if (!await hasVerifiedSettlementAdmin()) {
-    throw new SettlementAdminVerificationRequired('Verify your admin account before saving earnings.');
+    throw new SettlementAdminVerificationRequired('An admin login session is required to save earnings.');
   }
   const { error } = await supabase.rpc('record_nurse_earnings_change', {
     p_nurse_id: id,
