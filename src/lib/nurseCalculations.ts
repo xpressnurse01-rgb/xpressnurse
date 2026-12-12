@@ -48,6 +48,17 @@ export function normalizePhone10(phone?: string | null): string {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
+export function calculateNursePayout(received: number, pending: number, amount: number) {
+  if (![received, pending, amount].every(Number.isFinite)) return null;
+  const payoutPaise = Math.round(amount * 100);
+  const pendingPaise = Math.round(pending * 100);
+  if (payoutPaise <= 0 || payoutPaise > pendingPaise) return null;
+  return {
+    received: (Math.round(received * 100) + payoutPaise) / 100,
+    pending: (pendingPaise - payoutPaise) / 100
+  };
+}
+
 function isPendingNurseApproval(booking: Booking): boolean {
   return booking.status !== 'Completed' &&
     booking.status !== 'Cancelled' &&

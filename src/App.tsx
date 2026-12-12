@@ -331,8 +331,6 @@ export const App: React.FC = () => {
     return [];
   });
 
-  const [dbLoading, setDbLoading] = useState(false);
-
   // Synchronize collections: public catalog in localStorage, sensitive PHI in sessionStorage
   useEffect(() => {
     try { localStorage.setItem('xn_cached_services', JSON.stringify(services)); } catch { }
@@ -743,137 +741,33 @@ export const App: React.FC = () => {
   };
 
   // =========================================================================
-  // SECURE ROLE-AWARE DATA INITIALIZATION
-  // Public visitors: only public services & coupons (ZERO patient data transmitted)
-  // Authenticated staff: only data required for their specific authorized role
-  // =========================================================================
+  // Load the public catalog. The authenticated refresh handles private dashboard data.
+  // ============================================================================
   useEffect(() => {
-    async function loadAllDataFromDb() {
-      setDbLoading(true);
-      try {
-        // 1. Purge legacy sensitive storage from localStorage
-        try {
-          localStorage.removeItem('xn_cached_bookings');
-          localStorage.removeItem('xn_cached_leads');
-          localStorage.removeItem('xn_cached_consultations');
-          localStorage.removeItem('xn_cached_app_users');
-        } catch {}
+    let active = true;
+    try {
+      localStorage.removeItem('xn_cached_bookings');
+      localStorage.removeItem('xn_cached_leads');
+      localStorage.removeItem('xn_cached_consultations');
+      localStorage.removeItem('xn_cached_app_users');
+    } catch {}
 
-        // 2. Always fetch public catalog services, active coupons, and certified nurse directory (safe for public registration & referral lookup)
-        const [remoteServices, remoteCoupons, remoteNursesPublic] = await Promise.all([
-          dbFetchServices(),
-          dbFetchCoupons(),
-          dbFetchNurses()
-        ]);
-
-        if (remoteServices !== null) {
-          setServices(sortServicesWithCustomOrder(remoteServices));
-        }
-        if (remoteCoupons !== null) {
-          setCoupons(remoteCoupons);
-        }
-        if (remoteNursesPublic !== null && remoteNursesPublic.length > 0) {
-          setNurses(remoteNursesPublic);
-        }
-
-        // 3. Inspect if an authenticated session is active (Admin, Nurse, or Doctor)
-        const sessionUser = resolveSessionUser(window.location.pathname);
-        const role = sessionUser?.role;
-
-        // ONLY load sensitive operational/patient collections if an authenticated session exists:
-        if (role === 'admin') {
-          const [remoteBookings, remoteNurses, remoteLeads, remoteConsults, remoteAppUsers] = await Promise.all([
-            dbFetchBookings(),
-            dbFetchNurses(),
-            dbFetchLeads(),
-            dbFetchConsultations(),
-            dbFetchAppUsers()
-          ]);
-          if (remoteBookings !== null) setBookings(remoteBookings);
-          if (remoteNurses !== null) setNurses(remoteNurses);
-          if (remoteLeads !== null) setLeads(remoteLeads);
-          if (remoteConsults !== null) setConsultations(remoteConsults);
-          if (remoteAppUsers !== null) setAppUsers(remoteAppUsers);
-        } else if (role === 'nurse') {
-          const [remoteBookings, remoteNurses, remoteLeads] = await Promise.all([
-            dbFetchBookings(),
-            dbFetchNurses(),
-            dbFetchLeads()
-          ]);
-          if (remoteBookings !== null) setBookings(remoteBookings);
-          if (remoteNurses !== null) {
-            setNurses(remoteNurses);
-            // Verify logged-in nurse is active in live database
-            const found = sessionUser ? remoteNurses.find(
-              (n) => n.id === sessionUser.id || 
-                     (n.email && n.email.toLowerCase() === (sessionUser.email || sessionUser.identifier || '').toLowerCase()) || 
-                     (n.phone && n.phone.replace(/\D/g, '') === (sessionUser.phone || '').replace(/\D/g, ''))
-            ) : undefined;
-            if (found && isNurseApproved(found.status, found.certificateVerified)) {
-              setActiveNurseId(found.id);
-              try { localStorage.setItem('xn_active_nurse_id', found.id); } catch {}
-              setAuthUser((prev) => {
-                if (prev) {
-                  return {
-                    ...prev,
-                    status: found.status,
-                    certificateUrl: found.certificateUrl || prev.certificateUrl
-                  };
-                }
-                return prev;
-              });
-            } else if (found && found.status !== 'Active') {
-              try {
-                localStorage.removeItem('xn_auth_user_nurse');
-                localStorage.removeItem('xn_active_nurse_id');
-                sessionStorage.removeItem('xn_auth_user_nurse');
-              } catch {}
-              if (window.location.pathname === '/nurse') {
-                setAuthUser(null);
-                try { sessionStorage.removeItem('xn_auth_user'); } catch {}
-                navigate('/login?portal=nurse');
-              }
-            }
-          }
-          if (remoteLeads !== null) setLeads(remoteLeads);
-        } else if (role === 'doctor') {
-          const [remoteConsults, remoteLeads, remoteAppUsers] = await Promise.all([
-            dbFetchConsultations(),
-            dbFetchLeads(),
-            dbFetchAppUsers()
-          ]);
-          if (remoteConsults !== null) setConsultations(remoteConsults);
-          if (remoteLeads !== null) setLeads(remoteLeads);
-          if (remoteAppUsers !== null) {
-            setAppUsers(remoteAppUsers);
-            const currentId = sessionUser?.id;
-            const currentPhone = sessionUser?.phone ? sessionUser.phone.replace(/\D/g, '') : '';
-            const currentEmail = (sessionUser?.email || sessionUser?.identifier || '').toLowerCase();
-            const freshPartner = remoteAppUsers.find(
-              (u) => (currentId && u.id === currentId) ||
-                     (currentPhone && u.phone && u.phone.replace(/\D/g, '') === currentPhone) ||
-                     (currentEmail && ((u.email && u.email.toLowerCase() === currentEmail) || (u.identifier && u.identifier.toLowerCase() === currentEmail)))
-            );
-            if (freshPartner) {
-              setAuthUser(freshPartner);
-              try {
-                sessionStorage.setItem('xn_auth_user', JSON.stringify(freshPartner));
-                sessionStorage.setItem('xn_auth_user_doctor', JSON.stringify(freshPartner));
-                localStorage.setItem('xn_auth_user_doctor', JSON.stringify(freshPartner));
-              } catch {}
-            }
-          }
-        }
-      } catch (err) {
-        console.error('[DB] Secure data loading error:', err);
+    const sessionUser = resolveSessionUser(window.location.pathname);
+    void Promise.all([
+      dbFetchServices(),
+      dbFetchCoupons(),
+      sessionUser?.id ? Promise.resolve(null) : dbFetchNurses()
+    ]).then(([remoteServices, remoteCoupons, remoteNurses]) => {
+      if (!active) return;
+      if (remoteServices !== null) setServices(sortServicesWithCustomOrder(remoteServices));
+      if (remoteCoupons !== null) setCoupons(remoteCoupons);
+      if (remoteNurses !== null && remoteNurses.length > 0 && !resolveSessionUser(window.location.pathname)) {
+        setNurses(remoteNurses);
       }
-      setDbLoading(false);
-      setDbLoading(false);
-    }
-    loadAllDataFromDb();
-  }, []);
+    }).catch((error) => console.error('[DB] Catalog loading error:', error));
 
-  // =========================================================================
+    return () => { active = false; };
+  }, []);
   // =========================================================================
   // HELPER: Broadcast realtime updates across browser tabs & windows instantly
   // Uses dual mechanism: BroadcastChannel (0ms in modern browsers) + localStorage storage event fallback
@@ -894,17 +788,10 @@ export const App: React.FC = () => {
     } catch { }
   };
 
-  const lastRefreshTimestampRef = useRef<number>(0);
+  const lastDbRefresh = useRef<{ key: string; at: number } | null>(null);
+  const dbRefreshInProgress = useRef<{ key: string; promise: Promise<void> } | null>(null);
 
-  // Safe background data refresh with 60s throttle and equality checking to prevent high egress and disk IO exhaustion
-  const refreshAllDataFromDb = async (force = false) => {
-    const now = Date.now();
-    if (!force && now - lastRefreshTimestampRef.current < 30000) {
-      return; // Throttled to prevent disk IO burn
-    }
-    lastRefreshTimestampRef.current = now;
-
-    const sessionUser = authUser || resolveSessionUser(window.location.pathname);
+  const loadRefreshedData = async (sessionUser: AppUser | null) => {
     const role = sessionUser?.role;
 
     // SECURITY: Unauthenticated visitors never fetch patient bookings, consults, or leads
@@ -922,7 +809,7 @@ export const App: React.FC = () => {
 
     try {
       const [remoteBookings, remoteNurses, remoteLeads, remoteConsults, remoteAppUsers] = await Promise.all([
-        dbFetchBookings(),
+        role === 'admin' || role === 'nurse' ? dbFetchBookings() : Promise.resolve(null),
         dbFetchNurses(),
         dbFetchLeads(),
         role === 'admin' || role === 'doctor' ? dbFetchConsultations() : Promise.resolve(null),
@@ -959,12 +846,18 @@ export const App: React.FC = () => {
           return merged;
         });
 
-        // Strictly verify active nurse session against fresh database records
+        const nurseEmail = (sessionUser?.email || sessionUser?.identifier || '').trim().toLowerCase();
+        const nursePhone = normalizePhone10(sessionUser?.phone);
+        const found = role === 'nurse' && (remoteNurses.find((n) => n.id === sessionUser?.id) || remoteNurses.find((n) =>
+          (nurseEmail && n.email?.trim().toLowerCase() === nurseEmail) ||
+          (nursePhone && normalizePhone10(n.phone) === nursePhone)
+        ));
+        if (found && isNurseApproved(found.status, found.certificateVerified)) {
+          setActiveNurseId(found.id);
+          try { localStorage.setItem('xn_active_nurse_id', found.id); } catch {}
+        }
         setAuthUser((prev) => {
-          if (prev && prev.role === 'nurse') {
-            const found = remoteNurses.find(
-              (n) => n.id === prev.id || (n.phone && prev.phone && n.phone.replace(/\D/g, '') === prev.phone.replace(/\D/g, ''))
-            );
+          if (role === 'nurse' && prev?.role === 'nurse' && prev.id === sessionUser?.id) {
             if (found && isNurseApproved(found.status, found.certificateVerified)) {
               const updatedUser: AppUser = {
                 ...prev,
@@ -1037,11 +930,26 @@ export const App: React.FC = () => {
     }
   };
 
+  const refreshAllDataFromDb = (force = false): Promise<void> => {
+    const sessionUser = authUser || resolveSessionUser(window.location.pathname);
+    const key = sessionUser ? `${sessionUser.role}:${sessionUser.id}` : 'public';
+    if (dbRefreshInProgress.current?.key === key) return dbRefreshInProgress.current.promise;
+    const now = Date.now();
+    if (!force && lastDbRefresh.current?.key === key && now - lastDbRefresh.current.at < 30_000) return Promise.resolve();
+
+    lastDbRefresh.current = { key, at: now };
+    const promise = loadRefreshedData(sessionUser).finally(() => {
+      if (dbRefreshInProgress.current?.promise === promise) dbRefreshInProgress.current = null;
+    });
+    dbRefreshInProgress.current = { key, promise };
+    return promise;
+  };
+
   const refreshDataRef = useRef(refreshAllDataFromDb);
   refreshDataRef.current = refreshAllDataFromDb;
   useEffect(() => {
     if (authUser?.id) void refreshDataRef.current(true);
-  }, [authUser?.id]);
+  }, [authUser?.id, authUser?.role]);
 
   // =========================================================================
   // ZERO-DELAY REALTIME SYNC ENGINE
@@ -1539,7 +1447,7 @@ export const App: React.FC = () => {
         }
       )
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') refreshDataRef.current(true);
+        if (status === 'SUBSCRIBED') refreshDataRef.current(false);
       });
 
     // Reconcile visible dashboards once a minute if a realtime event was missed.

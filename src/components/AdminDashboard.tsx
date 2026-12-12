@@ -86,6 +86,7 @@ import {
   findMatchingLeadForPatientBooking
 } from '../lib/nurseCalculations';
 import { isNurseApproved as isNurseApprovedStatus, resolveNurseStatus } from '../lib/nurseStatus';
+import { NurseEarningsModal } from './NurseEarningsModal';
 import {
   getCloudflareConfig,
   saveCloudflareConfig,
@@ -2203,12 +2204,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [copiedRefCodeId, setCopiedRefCodeId] = useState<string | null>(null);
   const [isNurseModalOpen, setIsNurseModalOpen] = useState(false);
   const [isSavingNurse, setIsSavingNurse] = useState(false);
-  const [isSavingEarnings, setIsSavingEarnings] = useState(false);
-  const [earningsReason, setEarningsReason] = useState('');
-  const [settlementAmount, setSettlementAmount] = useState('');
   const [editingNurse, setEditingNurse] = useState<NurseProfile | null>(null);
-  const editingNurseMetrics = useMemo(() => editingNurse ? calculateNurseMetrics(editingNurse, bookings, leads, services, nurses) : null,
-    [editingNurse, bookings, leads, services, nurses]);
+  const [earningsNurse, setEarningsNurse] = useState<NurseProfile | null>(null);
+  const earningsMetrics = useMemo(() => earningsNurse ? calculateNurseMetrics(earningsNurse, bookings, leads, services, nurses) : null,
+    [earningsNurse, bookings, leads, services, nurses]);
   const [nurseForm, setNurseForm] = useState({
     id: '',
     name: '',
@@ -2236,8 +2235,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     nurseConverted: 0,
     totalReferrals: 0,
     pointsEarned: 1000,
-    receivedEarningsOverride: '',
-    pendingEarningsOverride: '',
     currentlyWorkingAt: '',
     readyForHomeVisit: true,
     certificateUrl: '',
@@ -2273,8 +2270,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       nurseConverted: 0,
       totalReferrals: 0,
       pointsEarned: 1000,
-      receivedEarningsOverride: '',
-      pendingEarningsOverride: '',
       avatarUrl: '',
       currentlyWorkingAt: '',
       readyForHomeVisit: true,
@@ -2287,8 +2282,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleOpenEditNurseModal = (n: NurseProfile) => {
     setEditingNurse(n);
-    setEarningsReason('');
-    setSettlementAmount('');
     const nursePhoneDigits = (n.phone || '').replace(/\D/g, '');
     const nurseLast10 = nursePhoneDigits.length >= 10 ? nursePhoneDigits.slice(-10) : nursePhoneDigits;
     const existingUser = appUsers.find((u) => {
@@ -2329,8 +2322,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       nurseConverted: m.nurseConvertedCount,
       totalReferrals: m.totalLeadsCount,
       pointsEarned: m.totalPoints,
-      receivedEarningsOverride: n.receivedEarningsOverride?.toString() ?? '',
-      pendingEarningsOverride: n.pendingEarningsOverride?.toString() ?? '',
       avatarUrl: n.avatarUrl || '',
       currentlyWorkingAt: n.currentlyWorkingAt || '',
       readyForHomeVisit: n.readyForHomeVisit !== false,
@@ -2341,72 +2332,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setIsNurseModalOpen(true);
   };
 
-  const receivedOverride = nurseForm.receivedEarningsOverride === '' ? null : Number(nurseForm.receivedEarningsOverride);
-  const pendingOverride = nurseForm.pendingEarningsOverride === '' ? null : Number(nurseForm.pendingEarningsOverride);
-  const hasEarningsChanges = Boolean(editingNurse && (
-    receivedOverride !== (editingNurse.receivedEarningsOverride ?? null) ||
-    pendingOverride !== (editingNurse.pendingEarningsOverride ?? null)
-  ));
-
-  const handlePrepareSettlement = () => {
-    if (!editingNurseMetrics) return;
-    const amount = Number(settlementAmount);
-    const received = receivedOverride ?? editingNurseMetrics.totalMoney;
-    const pending = pendingOverride ?? editingNurseMetrics.automaticPendingEarnings;
-    if (!/^(?:\d+)(?:\.\d{1,2})?$/.test(settlementAmount) || amount <= 0 || amount > pending) {
-      showToast('Enter a settlement amount greater than zero and within pending earnings.', 'error');
-      return;
-    }
-    setNurseForm({
-      ...nurseForm,
-      receivedEarningsOverride: (received + amount).toFixed(2),
-      pendingEarningsOverride: (pending - amount).toFixed(2)
-    });
-    setSettlementAmount('');
-  };
-
-  const handleSaveNurseEarnings = async () => {
-    if (!editingNurse || !editingNurseMetrics || !onSaveNurseEarnings || !hasEarningsChanges || isSavingEarnings) return;
-    const reason = earningsReason.trim();
-    if (!reason || reason.length > 500) {
-      showToast('Enter a reason for the earnings change.', 'error');
-      return;
-    }
-    if ([nurseForm.receivedEarningsOverride, nurseForm.pendingEarningsOverride].some((amount) =>
-      amount !== '' && (!/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) > 999999999.99)
-    )) {
-      showToast('Enter valid, non-negative earnings amounts with up to two decimal places.', 'error');
-      return;
-    }
-
-    setIsSavingEarnings(true);
-    try {
-      await onSaveNurseEarnings(editingNurse.id, {
-        received: receivedOverride,
-        pending: pendingOverride,
-        previousReceived: editingNurse.receivedEarningsOverride ?? null,
-        previousPending: editingNurse.pendingEarningsOverride ?? null,
-        automaticReceived: editingNurseMetrics.totalMoney,
-        automaticPending: editingNurseMetrics.automaticPendingEarnings,
-        reason
-      });
-      setEditingNurse({ ...editingNurse, receivedEarningsOverride: receivedOverride, pendingEarningsOverride: pendingOverride });
-      setEarningsReason('');
-      showToast('Earnings saved. The nurse can see the reason in the ledger.');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not save the earnings change.', 'error');
-    } finally {
-      setIsSavingEarnings(false);
-    }
-  };
 
   const handleSaveNurseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSavingNurse || isSavingEarnings) return;
-    if (hasEarningsChanges) {
-      showToast('Save the earnings change and its reason before updating the nurse profile.', 'error');
-      return;
-    }
+    if (isSavingNurse) return;
     if (!nurseForm.name.trim() || !nurseForm.phone.trim() || !nurseForm.email.trim()) {
       showToast('Name, phone, and email are required.', 'error');
       return;
@@ -5508,6 +5437,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </td>
                               <td style={{ color: '#92400E', fontWeight: 800 }}>
                                 ₹{m.pendingEarnings.toLocaleString('en-IN')}
+                                {onSaveNurseEarnings && (
+                                  <button type="button" className="btn btn-outline btn-sm" style={{ display: 'block', marginTop: '0.25rem' }}
+                                    onClick={() => setEarningsNurse(n)}>
+                                    Earnings
+                                  </button>
+                                )}
                               </td>
                               <td>
                                 {(() => {
@@ -10312,7 +10247,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div
           className="modal-overlay"
           data-lenis-prevent="true"
-          onClick={() => { if (!isSavingNurse && !isSavingEarnings) setIsNurseModalOpen(false); }}
+          onClick={() => { if (!isSavingNurse) setIsNurseModalOpen(false); }}
           style={{ zIndex: 99999, pointerEvents: 'auto' }}
         >
           <div
@@ -10336,7 +10271,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
               <button
                 onClick={() => setIsNurseModalOpen(false)}
-                disabled={isSavingNurse || isSavingEarnings}
+                disabled={isSavingNurse}
                 style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
               >
                 <X size={17} />
@@ -10822,61 +10757,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              {editingNurse && <fieldset disabled={isSavingNurse || isSavingEarnings} style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: '0.75rem', marginBottom: '0.85rem' }}>
-                <legend style={{ fontSize: '0.85rem', fontWeight: 800 }}>Earnings</legend>
-                <p id="nurse-earnings-help" style={{ fontSize: '0.78rem', color: '#475569', margin: '0 0 0.65rem' }}>
-                  Leave a field blank to use its booking total automatically.
-                </p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.75rem' }}>
-                  <div>
-                    <label className="form-label" htmlFor="nurse-received-amount">Received Amount (₹)</label>
-                    <input
-                      id="nurse-received-amount"
-                      type="number"
-                      min={0}
-                      step={0.01}
-                      value={nurseForm.receivedEarningsOverride}
-                      placeholder={String(editingNurseMetrics?.totalMoney ?? 0)}
-                      aria-describedby="nurse-earnings-help"
-                      onChange={(e) => setNurseForm({ ...nurseForm, receivedEarningsOverride: e.target.value })}
-                      className="form-control"
-                    />
-                  </div>
-                  <div>
-                    <label className="form-label" htmlFor="nurse-pending-amount">Pending Earnings (₹)</label>
-                    <input
-                      id="nurse-pending-amount"
-                      type="number"
-                      min={0}
-                      step={0.01}
-                      value={nurseForm.pendingEarningsOverride}
-                      placeholder={String(editingNurseMetrics?.automaticPendingEarnings ?? 0)}
-                      aria-describedby="nurse-earnings-help"
-                      onChange={(e) => setNurseForm({ ...nurseForm, pendingEarningsOverride: e.target.value })}
-                      className="form-control"
-                    />
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'end', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.75rem' }}>
-                  <div style={{ flex: '1 1 160px' }}>
-                    <label className="form-label" htmlFor="nurse-settlement-amount">Settle From Pending (₹)</label>
-                    <input id="nurse-settlement-amount" type="number" min={0.01} step={0.01} className="form-control"
-                      value={settlementAmount} onChange={(e) => setSettlementAmount(e.target.value)} />
-                  </div>
-                  <button type="button" className="btn btn-outline" disabled={!settlementAmount} onClick={handlePrepareSettlement}>
-                    Move to Received
-                  </button>
-                </div>
-                <div style={{ marginTop: '0.75rem' }}>
-                  <label className="form-label" htmlFor="nurse-earnings-reason">Reason visible to the nurse</label>
-                  <textarea id="nurse-earnings-reason" rows={2} maxLength={500} className="form-control"
-                    value={earningsReason} onChange={(e) => setEarningsReason(e.target.value)} />
-                </div>
-                <button type="button" className="btn btn-primary" style={{ marginTop: '0.65rem' }}
-                  disabled={!hasEarningsChanges || !earningsReason.trim() || !onSaveNurseEarnings} onClick={handleSaveNurseEarnings}>
-                  {isSavingEarnings ? 'Saving Earnings…' : 'Save Earnings'}
+              {editingNurse && onSaveNurseEarnings && (
+                <button type="button" className="btn btn-outline" disabled={isSavingNurse}
+                  style={{ marginBottom: '0.85rem' }} onClick={() => setEarningsNurse(editingNurse)}>
+                  Manage Earnings
                 </button>
-              </fieldset>}
+              )}
 
               {/* Ready to do Home Visits */}
               <div style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.65rem', background: '#F8FAFC', padding: '0.65rem 0.85rem', borderRadius: 8, border: '1px solid #E2E8F0' }}>
@@ -11015,7 +10901,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {editingNurse && (
                   <button
                     type="button"
-                    disabled={isSavingNurse || isSavingEarnings}
+                    disabled={isSavingNurse}
                     onClick={() => {
                       setIsNurseModalOpen(false);
                       handleDeleteNurseClick(editingNurse);
@@ -11037,10 +10923,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <span>Delete Nurse</span>
                   </button>
                 )}
-                <button type="button" disabled={isSavingNurse || isSavingEarnings} onClick={() => setIsNurseModalOpen(false)} className="btn btn-outline" style={{ borderRadius: 9999 }}>
+                <button type="button" disabled={isSavingNurse} onClick={() => setIsNurseModalOpen(false)} className="btn btn-outline" style={{ borderRadius: 9999 }}>
                   Cancel
                 </button>
-                <button type="submit" disabled={isSavingNurse || isSavingEarnings} className="btn btn-danger" style={{ borderRadius: 9999, fontWeight: 700, minWidth: 140, justifyContent: 'center' }}>
+                <button type="submit" disabled={isSavingNurse} className="btn btn-danger" style={{ borderRadius: 9999, fontWeight: 700, minWidth: 140, justifyContent: 'center' }}>
                   {isSavingNurse ? 'Saving…' : editingNurse ? 'Update Nurse' : 'Register Nurse'}
                 </button>
               </div>
@@ -11050,6 +10936,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* ========================================================================= */}
+      {earningsNurse && earningsMetrics && onSaveNurseEarnings && (
+        <NurseEarningsModal
+          key={earningsNurse.id}
+          nurse={earningsNurse}
+          automaticReceived={earningsMetrics.totalMoney}
+          automaticPending={earningsMetrics.automaticPendingEarnings}
+          onSave={async (id, change) => {
+            await onSaveNurseEarnings(id, change);
+            if (editingNurse?.id === id) {
+              setEditingNurse({ ...editingNurse, receivedEarningsOverride: change.received, pendingEarningsOverride: change.pending });
+            }
+            showToast('Earnings saved to the nurse ledger.');
+          }}
+          onClose={() => setEarningsNurse(null)}
+        />
+      )}
+
       {/* 3. CREATE / EDIT SERVICE MODAL */}
       {/* ========================================================================= */}
       {isServiceModalOpen && (

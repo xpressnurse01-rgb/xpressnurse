@@ -1,5 +1,8 @@
 BEGIN;
 
+SET LOCAL lock_timeout = '3s';
+SET LOCAL statement_timeout = '30s';
+
 -- Create the settlement columns before installing the trigger and RPC.
 ALTER TABLE public.nurses
   ADD COLUMN IF NOT EXISTS received_earnings_override numeric CHECK (received_earnings_override >= 0),
@@ -67,7 +70,7 @@ CREATE OR REPLACE FUNCTION public.record_nurse_earnings_change(
   p_automatic_pending numeric,
   p_reason text
 )
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '5s' AS $$
 DECLARE
   v_nurse public.nurses%ROWTYPE;
   v_reason text := regexp_replace(coalesce(p_reason, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g');

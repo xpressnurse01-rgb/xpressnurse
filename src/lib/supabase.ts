@@ -711,10 +711,27 @@ export async function dbInsertNurse(n: NurseProfile): Promise<boolean> {
   }
 }
 
-export async function dbRecordNurseEarningsChange(id: string, change: NurseEarningsChange): Promise<void> {
+export class SettlementAdminVerificationRequired extends Error {}
+
+export async function hasVerifiedSettlementAdmin(): Promise<boolean> {
   const { data: { session } } = await supabase.auth.getSession();
-  if (session?.user.app_metadata.role !== 'admin') {
-    throw new Error('Sign in with your verified admin email and password to save earnings.');
+  return session?.user.app_metadata.role === 'admin';
+}
+
+export async function verifySettlementAdmin(email: string, password: string): Promise<void> {
+  const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  if (error || !data.session) {
+    throw new Error(error?.status === 400 ? 'Check your Supabase admin email and password.' : 'Could not verify your admin account. Try again.');
+  }
+  if (data.user?.app_metadata.role !== 'admin') {
+    await supabase.auth.signOut({ scope: 'local' });
+    throw new Error('This Supabase account needs the admin role before it can record payouts.');
+  }
+}
+
+export async function dbRecordNurseEarningsChange(id: string, change: NurseEarningsChange): Promise<void> {
+  if (!await hasVerifiedSettlementAdmin()) {
+    throw new SettlementAdminVerificationRequired('Verify your admin account before saving earnings.');
   }
   const { error } = await supabase.rpc('record_nurse_earnings_change', {
     p_nurse_id: id,
@@ -726,7 +743,12 @@ export async function dbRecordNurseEarningsChange(id: string, change: NurseEarni
     p_automatic_pending: change.automaticPending,
     p_reason: change.reason.trim()
   });
-  if (error?.code === 'PGRST202') throw new Error('Apply the nurse settlements database migration before saving earnings.');
+  if (error?.code === 'PGRST202') throw new Error('The nurse settlements migration is missing from Supabase.');
+  if (error?.code === 'PGRST301' || error?.code === 'PGRST303' || error?.code === '42501') {
+    throw new SettlementAdminVerificationRequired('Your verified admin session expired or lacks settlement access.');
+  }
+  if (error?.code === '40001') throw new Error('Another update changed the balances. Reopen Earnings to see the latest amounts.');
+  if (error?.code === '55P03') throw new Error('The nurse record is busy. Wait a moment and try again.');
   if (error) throw new Error(error.message || 'Could not save the earnings change.');
 }
 

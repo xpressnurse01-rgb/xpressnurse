@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@supabase/supabase-js';
 import type { Booking, NurseEarningsChange, NurseProfile } from '../types';
-import { calculateNurseMetrics } from './nurseCalculations';
-import { dbFetchNurseEarningsHistory, dbFetchNurses, dbRecordNurseEarningsChange, dbUpdateNurseById, supabase } from './supabase';
+import { calculateNurseMetrics, calculateNursePayout } from './nurseCalculations';
+import { dbFetchNurseEarningsHistory, dbFetchNurses, dbRecordNurseEarningsChange, dbUpdateNurseById, SettlementAdminVerificationRequired, supabase, verifySettlementAdmin } from './supabase';
 
 const nurse: NurseProfile = {
   id: 'nurse-1', name: 'Test Nurse', phone: '', email: '', qualification: 'Registered Nurse',
@@ -105,6 +105,23 @@ describe('settlement history', () => {
     automaticReceived: 800, automaticPending: 400, reason: '  Partial payout for December visits  '
   };
 
+  it('moves exactly the payout amount from pending to received', () => {
+    expect(calculateNursePayout(800, 400, 150.51)).toEqual({ received: 950.51, pending: 249.49 });
+    expect(calculateNursePayout(800, 400, 400)).toEqual({ received: 1200, pending: 0 });
+    expect(calculateNursePayout(800, 400, 400.01)).toBeNull();
+    expect(calculateNursePayout(800, 400, 0)).toBeNull();
+  });
+
+  it('requires a trusted admin role when verifying in the payout form', async () => {
+    const session = testSession('admin-auth-user', { role: 'nurse' });
+    session.user.user_metadata.role = 'admin';
+    const signIn = vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({ data: { session, user: session.user }, error: null });
+    const signOut = vi.spyOn(supabase.auth, 'signOut').mockResolvedValue({ error: null });
+    await expect(verifySettlementAdmin(' admin@example.test ', 'example-password')).rejects.toThrow('needs the admin role');
+    expect(signIn).toHaveBeenCalledWith({ email: 'admin@example.test', password: 'example-password' });
+    expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
   it('sends the paired balance changes and reason in one authenticated RPC', async () => {
     vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({
       data: { session: testSession('admin-auth-user', { role: 'admin' }) }, error: null
@@ -122,7 +139,7 @@ describe('settlement history', () => {
     vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session: null }, error: null });
     const rpc = vi.spyOn(supabase, 'rpc');
     const from = vi.spyOn(supabase, 'from');
-    await expect(dbRecordNurseEarningsChange(nurse.id, change)).rejects.toThrow('verified admin');
+    await expect(dbRecordNurseEarningsChange(nurse.id, change)).rejects.toBeInstanceOf(SettlementAdminVerificationRequired);
     await expect(dbFetchNurseEarningsHistory(nurse.id)).rejects.toThrow('verified nurse');
     expect(rpc).not.toHaveBeenCalled();
     expect(from).not.toHaveBeenCalled();
