@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { adminPinFunctions, supabase } from './supabase';
 import type { Session } from '@supabase/supabase-js';
 import { AppUser } from '../types';
 import { isNurseApprovalBlocked, isNurseApproved, resolveNurseStatus } from './nurseStatus';
@@ -128,8 +128,7 @@ export async function authenticateUserSecure(
 
   if (expectedRole === 'admin') {
     try {
-      console.log('[Auth] Admin PIN bridge invoked for', cleanId);
-      const { data, error } = await supabase.functions.invoke('admin-pin-login', {
+      const { data, error } = await adminPinFunctions.invoke('admin-pin-login', {
         body: { email: cleanId, pin: cleanSecret }
       });
       if (error || !data?.access_token || !data?.refresh_token) {
@@ -162,8 +161,7 @@ export async function authenticateUserSecure(
       }
       clearFailedAttempts(cleanId);
       return { success: true, user: admin, message: 'Signed in as administrator.' };
-    } catch (error) {
-      console.error('[Auth] Admin PIN bridge failed:', error);
+    } catch {
       const attempt = recordFailedAttempt(cleanId);
       return {
         success: false,

@@ -46,12 +46,22 @@ Deno.serve(async (request: Request) => {
       return response({ message: `Too many PIN attempts. Try again in ${limit.retry_after_seconds} seconds.` }, 429);
     }
 
-    const { data: admin, error: adminError } = await service.from('app_users')
+    let { data: admin, error: adminError } = await service.from('app_users')
       .select('id, email, identifier, name, role, pin')
       .eq('role', 'admin')
       .eq('email', email)
       .limit(1)
       .maybeSingle();
+    if (!admin && !adminError) {
+      const byIdentifier = await service.from('app_users')
+        .select('id, email, identifier, name, role, pin')
+        .eq('role', 'admin')
+        .eq('identifier', email)
+        .limit(1)
+        .maybeSingle();
+      admin = byIdentifier.data;
+      adminError = byIdentifier.error;
+    }
     if (adminError) {
       console.error('[admin-pin-login] Admin lookup failed:', adminError.message);
       return response({ message: 'Could not verify the admin account.' }, 503);

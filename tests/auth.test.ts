@@ -2,7 +2,7 @@ import { AuthError } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { authenticateUserSecure, checkRateLimit, recordFailedAttempt, clearFailedAttempts } from '../src/lib/auth';
-import { dbRecordNurseEarningsChange, supabase } from '../src/lib/supabase';
+import { adminPinFunctions, dbRecordNurseEarningsChange, supabase } from '../src/lib/supabase';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -67,18 +67,14 @@ describe('Admin login and payout access', () => {
 
   it('uses the Admin PIN session to save payouts without signing in again', async () => {
     const session = sessionWithRole('admin');
-    const invoke = vi.spyOn(supabase.functions, 'invoke').mockResolvedValue({
+    const invoke = vi.spyOn(adminPinFunctions, 'invoke').mockResolvedValue({
       data: { access_token: session.access_token, refresh_token: session.refresh_token }, error: null
     } as Awaited<ReturnType<typeof supabase.functions.invoke>>);
     vi.spyOn(supabase.auth, 'setSession').mockResolvedValue({ data: { session, user: session.user }, error: null });
     vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session }, error: null });
     const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: null, error: null } as Awaited<ReturnType<typeof supabase.rpc>>);
 
-    const loginResult = await authenticateUserSecure(email, '1234', 'admin');
-    console.log('PIN login result:', loginResult);
-    console.log('PIN invoke mock:', invoke.mock.results);
-    console.log('PIN session mock:', vi.mocked(supabase.auth.setSession).mock.results);
-    expect(loginResult).toMatchObject({
+    await expect(authenticateUserSecure(email, '1234', 'admin')).resolves.toMatchObject({
       success: true, user: { id: 'admin-id', role: 'admin' }
     });
     await dbRecordNurseEarningsChange('nurse-id', {
@@ -91,7 +87,7 @@ describe('Admin login and payout access', () => {
   });
 
   it('rejects an invalid admin PIN without querying app_users from the browser', async () => {
-    vi.spyOn(supabase.functions, 'invoke').mockResolvedValue({
+    vi.spyOn(adminPinFunctions, 'invoke').mockResolvedValue({
       data: { message: 'Invalid admin email or PIN.' }, error: null
     } as Awaited<ReturnType<typeof supabase.functions.invoke>>);
     const from = vi.spyOn(supabase, 'from');
@@ -102,7 +98,7 @@ describe('Admin login and payout access', () => {
 
   it('rejects a role stored only in editable user metadata', async () => {
     const session = sessionWithRole('nurse');
-    vi.spyOn(supabase.functions, 'invoke').mockResolvedValue({
+    vi.spyOn(adminPinFunctions, 'invoke').mockResolvedValue({
       data: { access_token: session.access_token, refresh_token: session.refresh_token }, error: null
     } as Awaited<ReturnType<typeof supabase.functions.invoke>>);
     vi.spyOn(supabase.auth, 'setSession').mockResolvedValue({ data: { session, user: session.user }, error: null });

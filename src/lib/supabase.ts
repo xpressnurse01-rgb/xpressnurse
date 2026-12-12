@@ -26,6 +26,7 @@ export const supabase = createClient(clientUrl, clientKey, {
     autoRefreshToken: true
   }
 });
+export const adminPinFunctions = supabase.functions;
 
 export const SEED_APP_USERS: AppUser[] = [];
 export const BASELINE_NURSES: NurseProfile[] = [];
