@@ -676,30 +676,30 @@ export const App: React.FC = () => {
     status: activeNurseStatus
   } : fallbackNurse;
 
+  const uniqueBookings = useMemo(() => deduplicateBookings(bookings), [bookings]);
+  const uniqueLeads = useMemo(() => deduplicateLeads(leads), [leads]);
+  const activeNurseName = (activeNurse.name || '').toLowerCase().trim();
+  const activeNursePhone = normalizePhone10(activeNurse.phone);
+
   // SECURITY & DATA PRIVACY: A nurse strictly receives patient bookings assigned to or referred by them
   const nurseVisibleBookings = useMemo(() => {
-    if (!activeNurse) return [];
-    const nursePhone10 = activeNurse.phone ? normalizePhone10(activeNurse.phone) : '';
-    const nurseNameLower = (activeNurse.name || '').toLowerCase().trim();
-    return deduplicateBookings(bookings).filter((b) => {
+    return uniqueBookings.filter((b) => {
       if (b.assignedNurseId === activeNurse.id) return true;
-      if (b.assignedNurseName && b.assignedNurseName.toLowerCase().trim() === nurseNameLower) return true;
+      if (b.assignedNurseName && b.assignedNurseName.toLowerCase().trim() === activeNurseName) return true;
       if (b.referringNurseId === activeNurse.id) return true;
-      if (b.referringNurseName && b.referringNurseName.toLowerCase().trim() === nurseNameLower) return true;
+      if (b.referringNurseName && b.referringNurseName.toLowerCase().trim() === activeNurseName) return true;
       return false;
     });
-  }, [bookings, activeNurse]);
+  }, [uniqueBookings, activeNurse.id, activeNurseName]);
 
   // SECURITY: A nurse strictly receives leads submitted through their Refer & Earn code
   const nurseVisibleLeads = useMemo(() => {
-    if (!activeNurse) return [];
-    const nursePhone10 = activeNurse.phone ? normalizePhone10(activeNurse.phone) : '';
-    return deduplicateLeads(leads).filter((l) => {
+    return uniqueLeads.filter((l) => {
       if (l.nurseId === activeNurse.id) return true;
-      if (l.referredNursePhone && nursePhone10 && normalizePhone10(l.referredNursePhone) === nursePhone10) return true;
+      if (l.referredNursePhone && activeNursePhone && normalizePhone10(l.referredNursePhone) === activeNursePhone) return true;
       return false;
     });
-  }, [leads, activeNurse]);
+  }, [uniqueLeads, activeNurse.id, activeNursePhone]);
 
   // Modal States
   const [isBookingOpen, setIsBookingOpen] = useState(false);
@@ -3096,9 +3096,9 @@ export const App: React.FC = () => {
             <AuthGuard user={authUser} requiredRole="admin" onNavigate={navigate}>
               <AdminDashboard
                 adminEmail={authUser?.role === 'admin' ? authUser.email : undefined}
-                bookings={deduplicateBookings(bookings)}
+                bookings={uniqueBookings}
                 nurses={nurses}
-                leads={deduplicateLeads(leads)}
+                leads={uniqueLeads}
                 services={services}
                 consultations={consultations}
                 coupons={coupons}

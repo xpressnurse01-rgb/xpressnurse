@@ -281,9 +281,31 @@ export function calculateNurseMetrics(
   services: ServiceItem[] = [],
   allNurses: NurseProfile[] = []
 ): NurseFinancialMetrics {
-  const cleanBookings = deduplicateBookings(bookings);
-  const cleanLeads = deduplicateLeads(leads);
+  return calculateMetricsFromUniqueRecords(nurse, deduplicateBookings(bookings), deduplicateLeads(leads), services, allNurses);
+}
 
+export function createNurseMetricsCalculator(
+  bookings: Booking[], leads: NurseLead[], services: ServiceItem[], allNurses: NurseProfile[]
+): (nurse: NurseProfile) => NurseFinancialMetrics {
+  let uniqueBookings: Booking[] | undefined;
+  let uniqueLeads: NurseLead[] | undefined;
+  const cache = new WeakMap<NurseProfile, NurseFinancialMetrics>();
+
+  return (nurse) => {
+    const cached = cache.get(nurse);
+    if (cached) return cached;
+
+    uniqueBookings ??= deduplicateBookings(bookings);
+    uniqueLeads ??= deduplicateLeads(leads);
+    const metrics = calculateMetricsFromUniqueRecords(nurse, uniqueBookings, uniqueLeads, services, allNurses);
+    cache.set(nurse, metrics);
+    return metrics;
+  };
+}
+
+function calculateMetricsFromUniqueRecords(
+  nurse: NurseProfile, cleanBookings: Booking[], cleanLeads: NurseLead[], services: ServiceItem[], allNurses: NurseProfile[]
+): NurseFinancialMetrics {
   const nurseId = nurse.id;
   const nurseNameClean = (nurse.name || '').toLowerCase().trim();
   const nursePhoneClean = (nurse.phone || '').replace(/\D/g, '');

@@ -1,6 +1,6 @@
 import { getReferralVisitState, reconcilePatientReferral } from '../lib/referralLifecycle';
 import { getPartnerCommission } from '../lib/partnerCalculations';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { startTransition, useState, useEffect, useMemo } from 'react';
 import {
   Booking,
   NurseProfile,
@@ -77,6 +77,7 @@ import { getSafeBlobUrl, HYDERABAD_AREAS } from './NurseDashboard';
 import { formatDateDDMMYY, formatDateTimeDDMMYY, formatTimeOnly } from '../lib/dateUtils';
 import {
   calculateNurseMetrics,
+  createNurseMetricsCalculator,
   normalizePhone10,
   deduplicateBookings,
   deduplicateLeads,
@@ -87,6 +88,7 @@ import {
 } from '../lib/nurseCalculations';
 import { isNurseApproved as isNurseApprovedStatus, resolveNurseStatus } from '../lib/nurseStatus';
 import { NurseEarningsModal } from './NurseEarningsModal';
+import { AdminTablePagination, useAdminTablePage } from './AdminTablePagination';
 import {
   getCloudflareConfig,
   saveCloudflareConfig,
@@ -257,8 +259,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const bookings = useMemo(() => deduplicateBookings(rawBookings), [rawBookings]);
   const leads = useMemo(() => deduplicateLeads(rawLeads).map(l => reconcilePatientReferral(l, bookings, appUsers)), [rawLeads, bookings, appUsers]);
+  const getNurseMetrics = useMemo(() => createNurseMetricsCalculator(bookings, leads, services, nurses), [bookings, leads, services, nurses]);
 
   const [activeTab, setActiveTab] = useState<'routing' | 'bookings' | 'nurses' | 'services' | 'leads' | 'consultations' | 'coupons' | 'credentials' | 'storage'>('routing');
+  const openTab = (tab: typeof activeTab) => startTransition(() => setActiveTab(tab));
 
 
   // --------------------------------------------------------------------------
@@ -1120,7 +1124,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return area || 'Hyderabad';
   };
 
-  const filteredStorageObjects = storageObjects.filter((o) => {
+  const filteredStorageObjects = useMemo(() => storageObjects.filter((o) => {
     const matchesSearch =
       o.fileName.toLowerCase().includes(storageSearch.toLowerCase()) ||
       o.key.toLowerCase().includes(storageSearch.toLowerCase()) ||
@@ -1129,7 +1133,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       (o.metadata?.description && o.metadata.description.toLowerCase().includes(storageSearch.toLowerCase()));
     const matchesCategory = storageCategoryFilter === 'all' ? true : o.category === storageCategoryFilter;
     return matchesSearch && matchesCategory;
-  });
+  }), [storageObjects, storageSearch, storageCategoryFilter]);
+  const storagePage = useAdminTablePage(filteredStorageObjects, JSON.stringify([storageSearch, storageCategoryFilter]));
 
   const filteredInvoicesList = bookings.filter((b) => {
     return (
@@ -1457,6 +1462,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return matchesStatus && matchesSearch;
     });
   }, [doctorsList, partnerSearch, partnerStatusFilter]);
+  const partnersPage = useAdminTablePage(filteredDoctorsList, JSON.stringify([partnerSearch, partnerStatusFilter]));
 
   const partnerLeads = useMemo(() => {
     const partnerIdSet = new Set(doctorsList.map((d) => d.id));
@@ -1471,6 +1477,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return false;
     });
   }, [leads, doctorsList]);
+  const partnerLeadIds = useMemo(() => new Set(partnerLeads.map((lead) => lead.id)), [partnerLeads]);
 
   const pendingPartnerLeadsCount = useMemo(() => {
     return partnerLeads.filter((l) => l.status === 'Pending Approval' || l.status === 'Submitted').length;
@@ -1507,6 +1514,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return true;
     });
   }, [partnerLeads, partnerReferralFilter]);
+  const partnerReferralsPage = useAdminTablePage(filteredPartnerLeads, partnerReferralFilter);
 
   const togglePinVisibility = (userId: string) => {
     setRevealedPinIds((prev) => ({ ...prev, [userId]: !prev[userId] }));
@@ -1536,7 +1544,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   });
   const [couponFormError, setCouponFormError] = useState('');
 
-  const pendingBookings = bookings.filter((b) => b.status === 'Pending' && !b.assignedNurseId);
+  const pendingBookings = useMemo(() => bookings.filter((b) => b.status === 'Pending' && !b.assignedNurseId), [bookings]);
+  const routingPage = useAdminTablePage(pendingBookings);
 
   // Open Create Modal
   const handleOpenCreateModal = () => {
@@ -1682,7 +1691,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   });
 
   // Filtered Users & Credentials
-  const filteredUsers = appUsers.filter((u) => {
+  const filteredUsers = useMemo(() => appUsers.filter((u) => {
     const matchesSearch =
       u.name.toLowerCase().includes(credentialSearch.toLowerCase()) ||
       (u.email && u.email.toLowerCase().includes(credentialSearch.toLowerCase())) ||
@@ -1696,7 +1705,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       matchesRole = u.role === credentialRoleFilter;
     }
     return matchesSearch && matchesRole;
-  });
+  }), [appUsers, credentialSearch, credentialRoleFilter]);
+  const credentialsPage = useAdminTablePage(filteredUsers, JSON.stringify([credentialSearch, credentialRoleFilter]));
 
   // --------------------------------------------------------------------------
   // 1. BOOKINGS CRUD STATE & HANDLERS
@@ -1950,7 +1960,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const filteredBookings = bookings.filter((b) => {
+  const filteredBookings = useMemo(() => bookings.filter((b) => {
     const matchesSearch =
       b.patientName.toLowerCase().includes(bookingSearch.toLowerCase()) ||
       b.id.toLowerCase().includes(bookingSearch.toLowerCase()) ||
@@ -1987,7 +1997,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   : b.status === bookingStatusFilter;
 
     return matchesSearch && matchesSource && matchesStatus;
-  });
+  }), [bookings, bookingSearch, bookingSourceFilter, bookingStatusFilter]);
+  const bookingsPage = useAdminTablePage(filteredBookings, JSON.stringify([bookingSearch, bookingSourceFilter, bookingStatusFilter]));
 
   // Export Bookings to CSV / Excel
   const exportBookingsToCSV = () => {
@@ -2091,7 +2102,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const tier = exp >= 10 ? 'Senior (> 10 Years)' : exp >= 5 ? 'Mid-Level (5-10 Years)' : 'Junior (< 5 Years)';
       const nurseCode = n.referralCode || generateNurseReferralCode(n.name, n.id, n.phone);
       const origin = n.referredByNurseId ? `Referred (${n.referredByNurseName || n.referredByNurseId})` : 'Individual / Direct';
-      const m = calculateNurseMetrics(n, bookings, leads, services, nurses);
+      const m = getNurseMetrics(n);
       return [
         sanitizeCsvCell(n.id),
         sanitizeCsvCell(n.name),
@@ -2208,8 +2219,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isSavingNurse, setIsSavingNurse] = useState(false);
   const [editingNurse, setEditingNurse] = useState<NurseProfile | null>(null);
   const [earningsNurse, setEarningsNurse] = useState<NurseProfile | null>(null);
-  const earningsMetrics = useMemo(() => earningsNurse ? calculateNurseMetrics(earningsNurse, bookings, leads, services, nurses) : null,
-    [earningsNurse, bookings, leads, services, nurses]);
+  const earningsMetrics = earningsNurse ? getNurseMetrics(earningsNurse) : null;
   const [nurseForm, setNurseForm] = useState({
     id: '',
     name: '',
@@ -2296,7 +2306,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         (u.identifier && n.email && u.identifier.toLowerCase().trim() === n.email.toLowerCase().trim())
       );
     });
-    const m = calculateNurseMetrics(n, bookings, leads, services, nurses);
+    const m = getNurseMetrics(n);
 
     setNurseForm({
       id: n.id,
@@ -2477,88 +2487,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   };
 
-  const getNurseReferralInfo = (nurse: NurseProfile) => {
-    const matchLead = findMatchingLeadForNurse(nurse, leads);
-    const referrerId = nurse.referredByNurseId || matchLead?.nurseId;
-    const refCode = (referrerId || '').toUpperCase();
-    const refCodeNoPrefix = refCode.replace(/^XN-?/, '');
-    const refPhoneDigits = (referrerId || '').replace(/\D/g, '');
+  const getNurseRoster = useMemo(() => {
+    const colleagueLeads = leads.filter((lead) => lead.referralType === 'nurse' || lead.referredNursePhone);
+    const buildRoster = () => nurses.map((nurse) => {
+      const matchLead = findMatchingLeadForNurse(nurse, colleagueLeads);
+      const referrerId = nurse.referredByNurseId || matchLead?.nurseId;
+      const refCode = (referrerId || '').toUpperCase();
+      const refCodeNoPrefix = refCode.replace(/^XN-?/, '');
+      const refPhoneDigits = (referrerId || '').replace(/\D/g, '');
 
-    const refNurse = referrerId ? nurses.find((rn) => {
-      if (rn.id === referrerId) return true;
-      const rnCode = (rn.referralCode || '').toUpperCase();
-      if (refCode && (rnCode === refCode || rnCode.replace(/^XN-?/, '') === refCodeNoPrefix)) return true;
-      const rnPhone = (rn.phone || '').replace(/\D/g, '');
-      if (refPhoneDigits && (rnPhone === refPhoneDigits || (refPhoneDigits.length >= 10 && rnPhone.slice(-10) === refPhoneDigits.slice(-10)))) return true;
-      return false;
-    }) : undefined;
+      const refNurse = referrerId ? nurses.find((candidate) => {
+        if (candidate.id === referrerId) return true;
+        const code = (candidate.referralCode || '').toUpperCase();
+        if (refCode && (code === refCode || code.replace(/^XN-?/, '') === refCodeNoPrefix)) return true;
+        const phone = (candidate.phone || '').replace(/\D/g, '');
+        return Boolean(refPhoneDigits && (phone === refPhoneDigits || (refPhoneDigits.length >= 10 && phone.slice(-10) === refPhoneDigits.slice(-10))));
+      }) : undefined;
+      const refName = refNurse?.name || nurse.referredByNurseName || matchLead?.nurseName || (referrerId ? `Nurse (${referrerId})` : null);
+      const isLeadApproved = matchLead && (matchLead.status === 'Approved' || matchLead.status === 'Converted');
 
-    const refName = refNurse?.name || nurse.referredByNurseName || matchLead?.nurseName || (referrerId ? `Nurse (${referrerId})` : null);
-    const isReferred = Boolean(referrerId || refName || nurse.referredByNurseId || nurse.referredByNurseName || matchLead?.nurseId);
-    const isApproved = isNurseApprovedStatus(nurse.status, nurse.certificateVerified);
+      return {
+        nurse,
+        refName,
+        isReferred: Boolean(referrerId || refName),
+        isApproved: isNurseApprovedStatus(nurse.status, nurse.certificateVerified),
+        sortApproved: Boolean(nurse.certificateVerified || (nurse.status === 'Active' && isLeadApproved !== false)),
+        createdAt: Date.parse(nurse.createdAt || '') || 0
+      };
+    }).sort((a, b) => Number(a.sortApproved) - Number(b.sortApproved) || b.createdAt - a.createdAt);
+    let roster: ReturnType<typeof buildRoster> | undefined;
+    return () => roster ??= buildRoster();
+  }, [leads, nurses]);
 
-    return {
-      isReferred,
-      referrerId,
-      refNurse,
-      refName,
-      matchLead,
-      isApproved
-    };
-  };
-
-  const filteredNurses = nurses.filter((n) => {
-    const q = nurseSearch.toLowerCase();
-    const matchesSearch =
-      n.name.toLowerCase().includes(q) ||
-      n.phone.includes(nurseSearch) ||
-      n.email.toLowerCase().includes(q) ||
-      n.qualification.toLowerCase().includes(q) ||
-      (n.serviceArea && n.serviceArea.toLowerCase().includes(q)) ||
-      (n.city && n.city.toLowerCase().includes(q)) ||
-      (n.district && n.district.toLowerCase().includes(q)) ||
-      (n.mandal && n.mandal.toLowerCase().includes(q)) ||
-      (n.village && n.village.toLowerCase().includes(q)) ||
-      (n.maritalStatus && n.maritalStatus.toLowerCase().includes(q)) ||
-      (Array.isArray(n.skills) && n.skills.some((s) => s.toLowerCase().includes(q))) ||
-      (n.referredByNurseName && n.referredByNurseName.toLowerCase().includes(q)) ||
-      (n.referralCode && n.referralCode.toLowerCase().includes(q));
-
-    const exp = n.experienceYears || (parseInt(n.experience || '0', 10) || 0);
-    const matchesExp =
-      nurseExpFilter === 'all' ? true :
-        nurseExpFilter === '>10' ? exp >= 10 :
-          nurseExpFilter === '5-10' ? (exp >= 5 && exp < 10) :
-            exp < 5;
-
-    const { isReferred } = getNurseReferralInfo(n);
-    const matchesOrigin =
-      nurseOriginFilter === 'all' ? true :
-        nurseOriginFilter === 'referred' ? isReferred :
-          !isReferred;
-
-    const matchesSkill =
-      nurseSkillFilter === 'all' ? true :
-        Array.isArray(n.skills) && n.skills.some((s) => s.toLowerCase().includes(nurseSkillFilter.toLowerCase()));
-
-    return matchesSearch && matchesExp && matchesOrigin && matchesSkill;
-  }).sort((a, b) => {
-    // Show unapproved nurses and nurses waiting for approval ON TOP
-    const matchLeadA = findMatchingLeadForNurse(a, leads);
-    const isLeadApprovedA = matchLeadA && (matchLeadA.status === 'Approved' || matchLeadA.status === 'Converted');
-    const isApprovedA = Boolean(a.certificateVerified || (a.status === 'Active' && isLeadApprovedA !== false));
-
-    const matchLeadB = findMatchingLeadForNurse(b, leads);
-    const isLeadApprovedB = matchLeadB && (matchLeadB.status === 'Approved' || matchLeadB.status === 'Converted');
-    const isApprovedB = Boolean(b.certificateVerified || (b.status === 'Active' && isLeadApprovedB !== false));
-
-    if (!isApprovedA && isApprovedB) return -1;
-    if (isApprovedA && !isApprovedB) return 1;
-
-    const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-    return timeB - timeA;
-  });
+  const nurseRoster = activeTab === 'nurses' ? getNurseRoster() : null;
+  const filteredNurses = useMemo(() => {
+    if (!nurseRoster) return [];
+    const query = nurseSearch.toLowerCase();
+    const skill = nurseSkillFilter.toLowerCase();
+    return nurseRoster.filter(({ nurse, isReferred }) => {
+      const skills = Array.isArray(nurse.skills) ? nurse.skills : [];
+      const matchesSearch = !query || [
+        nurse.name, nurse.phone, nurse.email, nurse.qualification, nurse.serviceArea, nurse.city,
+        nurse.district, nurse.mandal, nurse.village, nurse.maritalStatus, nurse.referredByNurseName,
+        nurse.referralCode, ...skills
+      ].some((value) => value?.toLowerCase().includes(query));
+      if (!matchesSearch) return false;
+      const exp = nurse.experienceYears || (parseInt(nurse.experience || '0', 10) || 0);
+      const matchesExp = nurseExpFilter === 'all' ||
+        (nurseExpFilter === '>10' ? exp >= 10 : nurseExpFilter === '5-10' ? exp >= 5 && exp < 10 : exp < 5);
+      const matchesOrigin = nurseOriginFilter === 'all' || (nurseOriginFilter === 'referred' ? isReferred : !isReferred);
+      const matchesSkill = nurseSkillFilter === 'all' || skills.some((value) => value.toLowerCase().includes(skill));
+      return matchesExp && matchesOrigin && matchesSkill;
+    });
+  }, [nurseRoster, nurseSearch, nurseExpFilter, nurseOriginFilter, nurseSkillFilter]);
+  const nursePage = useAdminTablePage(filteredNurses, JSON.stringify([nurseSearch, nurseExpFilter, nurseOriginFilter, nurseSkillFilter]));
 
   // --------------------------------------------------------------------------
   // 3. SERVICES CRUD STATE & HANDLERS
@@ -3170,47 +3152,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const filteredLeads = leads.filter((l) => {
-    const pName = (l.patientName || l.referredNurseName || '').toLowerCase();
-    const pPhone = l.patientPhone || l.referredNursePhone || '';
-    const refNurse = nurses.find((n) => n.id === l.nurseId);
-    const refNurseName = (refNurse?.name || l.nurseId || '').toLowerCase();
-    const query = leadSearch.toLowerCase().trim();
-    const matchesSearch = !query ||
-      pName.includes(query) ||
-      pPhone.includes(query) ||
-      (l.id || '').toLowerCase().includes(query) ||
-      refNurseName.includes(query) ||
-      (l.area || '').toLowerCase().includes(query);
-    const matchesStatus = leadStatusFilter === 'all' ? true : l.status === leadStatusFilter;
-    const isNurseRef = l.referralType === 'nurse' || !!l.referredNursePhone;
-    const partnerIdSet = new Set(doctorsList.map((d) => d.id));
-    const partnerPhoneSet = new Set(doctorsList.map((d) => (d.phone || '').replace(/\D/g, '')).filter(Boolean));
-    const isPartnerRef = Boolean(
-      l.partnerId ||
-      (l.nurseId && partnerIdSet.has(l.nurseId)) ||
-      (l.referredNursePhone && partnerPhoneSet.has(l.referredNursePhone.replace(/\D/g, ''))) ||
-      (l.nursePhone && partnerPhoneSet.has(l.nursePhone.replace(/\D/g, ''))) ||
-      (l.nurseName && (l.nurseName.toLowerCase().includes('partner') || l.nurseName.toLowerCase().includes('doctor')))
+  const isPartnerReferral = useMemo(() => {
+    const partnerIds = new Set(doctorsList.map((doctor) => doctor.id));
+    const partnerPhones = new Set(doctorsList.map((doctor) => (doctor.phone || '').replace(/\D/g, '')).filter(Boolean));
+    return (lead: NurseLead) => Boolean(
+      lead.partnerId ||
+      (lead.nurseId && partnerIds.has(lead.nurseId)) ||
+      (lead.referredNursePhone && partnerPhones.has(lead.referredNursePhone.replace(/\D/g, ''))) ||
+      (lead.nursePhone && partnerPhones.has(lead.nursePhone.replace(/\D/g, ''))) ||
+      (lead.nurseName && (lead.nurseName.toLowerCase().includes('partner') || lead.nurseName.toLowerCase().includes('doctor')))
     );
-    const isLeadConverted = l.status === 'Converted' || (isNurseRef ? l.status === 'Approved' : bookings.some(b => b.status === 'Completed' && ((b.referringNurseId && b.referringNurseId === l.nurseId && (b.patientPhone === l.patientPhone || b.patientName === l.patientName)) || (l.patientPhone && b.patientPhone === l.patientPhone))));
+  }, [doctorsList]);
+  const nursesById = useMemo(() => new Map(nurses.map((nurse) => [nurse.id, nurse])), [nurses]);
+  const showReferrals = activeTab === 'leads';
+  const filteredLeads = useMemo(() => {
+    if (!showReferrals) return [];
+    const query = leadSearch.toLowerCase().trim();
+    return leads.filter((lead) => {
+      if (leadStatusFilter !== 'all' && lead.status !== leadStatusFilter) return false;
+      if (query) {
+        const referrer = nursesById.get(lead.nurseId ?? '');
+        const values = [lead.patientName || lead.referredNurseName, lead.patientPhone || lead.referredNursePhone,
+          lead.id, referrer?.name || lead.nurseId, lead.area];
+        if (!values.some((value) => value?.toLowerCase().includes(query))) return false;
+      }
+      if (leadTypeFilter === 'all') return true;
 
-    let matchesType = true;
-    if (leadTypeFilter === 'patient') {
-      matchesType = !isNurseRef && !isPartnerRef;
-    } else if (leadTypeFilter === 'patient-converted') {
-      matchesType = !isNurseRef && !isPartnerRef && isLeadConverted;
-    } else if (leadTypeFilter === 'nurse') {
-      matchesType = isNurseRef;
-    } else if (leadTypeFilter === 'nurse-converted') {
-      matchesType = isNurseRef && isLeadConverted;
-    } else if (leadTypeFilter === 'partner') {
-      matchesType = isPartnerRef;
-    } else if (leadTypeFilter === 'ref-done') {
-      matchesType = isLeadConverted;
-    }
-    return matchesSearch && matchesStatus && matchesType;
-  });
+      const nurseReferral = lead.referralType === 'nurse' || Boolean(lead.referredNursePhone);
+      if (leadTypeFilter === 'nurse') return nurseReferral;
+      if (leadTypeFilter === 'nurse-converted') return nurseReferral && (lead.status === 'Approved' || lead.status === 'Converted');
+      const partnerReferral = isPartnerReferral(lead);
+      if (leadTypeFilter === 'partner') return partnerReferral;
+      const patientReferral = !nurseReferral && !partnerReferral;
+      if (leadTypeFilter === 'patient') return patientReferral;
+      if (leadTypeFilter === 'patient-converted' && !patientReferral) return false;
+      if (lead.status === 'Converted') return true;
+      if (nurseReferral) return lead.status === 'Approved';
+      return bookings.some((booking) => booking.status === 'Completed' && (
+        (booking.referringNurseId && booking.referringNurseId === lead.nurseId &&
+          (booking.patientPhone === lead.patientPhone || booking.patientName === lead.patientName)) ||
+        (lead.patientPhone && booking.patientPhone === lead.patientPhone)
+      ));
+    });
+  }, [showReferrals, leadSearch, leadStatusFilter, leadTypeFilter, leads, bookings, nursesById, isPartnerReferral]);
+  const referralsPage = useAdminTablePage(filteredLeads, JSON.stringify([leadSearch, leadStatusFilter, leadTypeFilter]));
 
   // --------------------------------------------------------------------------
   // 5. DOCTOR CONSULTATIONS CRUD STATE & HANDLERS
@@ -3315,7 +3300,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   };
 
-  const filteredConsults = consultations.filter((c) => {
+  const filteredConsults = useMemo(() => consultations.filter((c) => {
     const matchesSearch =
       c.patientName.toLowerCase().includes(consultSearch.toLowerCase()) ||
       c.patientPhone.includes(consultSearch) ||
@@ -3323,7 +3308,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       c.area.toLowerCase().includes(consultSearch.toLowerCase());
     const matchesStatus = consultStatusFilter === 'all' ? true : c.status === consultStatusFilter;
     return matchesSearch && matchesStatus;
-  });
+  }), [consultations, consultSearch, consultStatusFilter]);
+  const consultationsPage = useAdminTablePage(filteredConsults, JSON.stringify([consultSearch, consultStatusFilter]));
 
   // --------------------------------------------------------------------------
   // 6. APP USERS & CREDENTIALS CRUD STATE & HANDLERS
@@ -3457,35 +3443,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="panel-header-buttons">
           <button
             className={`btn btn-sm ${activeTab === 'routing' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setActiveTab('routing')}
+            onClick={() => openTab('routing')}
           >
             <Shuffle size={14} />
             <span>🚗 Assign Nurses {pendingBookings.length > 0 ? `(${pendingBookings.length})` : ''}</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'bookings' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setActiveTab('bookings')}
+            onClick={() => openTab('bookings')}
           >
             <Calendar size={14} />
             <span>📅 Bookings ({bookings.length})</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'nurses' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setActiveTab('nurses')}
+            onClick={() => openTab('nurses')}
           >
             <Users size={14} />
             <span>👩‍⚕️ Nurses ({nurses.length})</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'leads' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setActiveTab('leads')}
+            onClick={() => openTab('leads')}
           >
             <Award size={14} />
             <span>⭐ Referrals (50 pts) {leads.filter(l => l.status === 'Pending Approval').length > 0 ? `(${leads.filter(l => l.status === 'Pending Approval').length})` : ''}</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'consultations' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setActiveTab('consultations')}
+            onClick={() => openTab('consultations')}
           >
             <Users size={14} />
             <span>👥 Others / Partners ({doctorsList.length})</span>
@@ -3518,21 +3504,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'services' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setActiveTab('services')}
+            onClick={() => openTab('services')}
           >
             <Layers size={14} />
             <span>🏷️ Price List ({services.length})</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'coupons' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setActiveTab('coupons')}
+            onClick={() => openTab('coupons')}
           >
             <Tag size={14} />
             <span>🎟️ Coupons ({coupons.length})</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'credentials' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setActiveTab('credentials')}
+            onClick={() => openTab('credentials')}
           >
             <KeyRound size={14} />
             <span>🔐 Staff Credentials ({appUsers.length})</span>
@@ -3555,7 +3541,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             onClick={() => {
               const synced = syncDatabaseRecordsToStorage(bookings, nurses, getCloudflareObjects());
               setStorageObjects(synced);
-              setActiveTab('storage');
+              openTab('storage');
             }}
           >
             <Cloud size={14} />
@@ -3790,6 +3776,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
 
             <div className="table-responsive">
+              <AdminTablePagination label="Unassigned bookings" {...routingPage} />
               <table className="data-table data-table-wide">
                 <thead>
                   <tr>
@@ -3799,7 +3786,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         checked={pendingBookings.length > 0 && pendingBookings.every((b) => selectedRoutingBookingIds.has(b.id))}
                         onChange={() => toggleSelectAll(pendingBookings.map((b) => b.id), selectedRoutingBookingIds, setSelectedRoutingBookingIds)}
                         style={{ cursor: 'pointer', accentColor: '#E11D48', width: 16, height: 16 }}
-                        title="Select / Deselect All Unassigned Orders"
+                        aria-label="Select all matching Unassigned Orders across pages"
                       />
                     </th>
                     <th>Booking ID</th>
@@ -3818,7 +3805,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    pendingBookings.map((b) => {
+                    routingPage.rows.map((b) => {
                       const isSelected = selectedRoutingBookingIds.has(b.id);
                       return (
                         <tr key={b.id} style={{ background: isSelected ? '#FFF1F2' : undefined }}>
@@ -4336,6 +4323,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onDeleteMultiple: onDeleteMultipleBookings
               })}
               <div className="table-responsive">
+                <AdminTablePagination label="Bookings" {...bookingsPage} />
                 <table className="data-table data-table-wide">
                   <thead>
                     <tr>
@@ -4345,7 +4333,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           checked={filteredBookings.length > 0 && filteredBookings.every((b) => selectedBookingIds.has(b.id))}
                           onChange={() => toggleSelectAll(filteredBookings.map((b) => b.id), selectedBookingIds, setSelectedBookingIds)}
                           style={{ cursor: 'pointer', accentColor: '#E11D48', width: 16, height: 16 }}
-                          title="Select / Deselect All Bookings"
+                          aria-label="Select all matching Bookings across pages"
                         />
                       </th>
                       <th>Booking ID</th>
@@ -4361,7 +4349,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredBookings.map((b) => {
+                    {bookingsPage.rows.map((b) => {
                       const isSelected = selectedBookingIds.has(b.id);
                       return (
                         <tr key={b.id} style={{ background: isSelected ? '#FFF1F2' : undefined }}>
@@ -4809,8 +4797,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         const activeNursesCount = nurses.filter((n) => n.status === 'Active' || (n.activeVisits && n.activeVisits > 0)).length;
         const verifiedNursesCount = nurses.filter((n) => n.certificateVerified).length;
         const pendingNursesCount = nurses.filter((n) => !n.certificateVerified).length;
-        const referredNursesCount = nurses.filter((n) => getNurseReferralInfo(n).isReferred).length;
-        const directNursesCount = nurses.filter((n) => !getNurseReferralInfo(n).isReferred).length;
+        const referredNursesCount = nurseRoster?.filter(({ isReferred }) => isReferred).length ?? 0;
+        const directNursesCount = totalNursesCount - referredNursesCount;
         const expOver10Count = nurses.filter((n) => (n.experienceYears || (parseInt(n.experience || '0', 10) || 0)) >= 10).length;
         const exp5to10Count = nurses.filter((n) => {
           const exp = n.experienceYears || (parseInt(n.experience || '0', 10) || 0);
@@ -4983,11 +4971,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <>
                   {renderBulkActionBar({
                     entityName: 'Nurses',
-                    filteredIds: filteredNurses.map((n) => n.id),
+                    filteredIds: filteredNurses.map(({ nurse }) => nurse.id),
                     selectedSet: selectedNurseIds,
                     setSelectedSet: setSelectedNurseIds,
                     onDeleteMultiple: onDeleteMultipleNurses
                   })}
+                  <AdminTablePagination label="Nurses" {...nursePage} />
                   <div className="table-responsive">
                     <table className="data-table">
                       <thead>
@@ -4995,10 +4984,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <th style={{ width: 40, textAlign: 'center' }}>
                             <input
                               type="checkbox"
-                              checked={filteredNurses.length > 0 && filteredNurses.every((n) => selectedNurseIds.has(n.id))}
-                              onChange={() => toggleSelectAll(filteredNurses.map((n) => n.id), selectedNurseIds, setSelectedNurseIds)}
+                              checked={filteredNurses.every(({ nurse }) => selectedNurseIds.has(nurse.id))}
+                              onChange={() => toggleSelectAll(filteredNurses.map(({ nurse }) => nurse.id), selectedNurseIds, setSelectedNurseIds)}
                               style={{ cursor: 'pointer', accentColor: '#E11D48', width: 16, height: 16 }}
-                              title="Select / Deselect All Nurses"
+                              aria-label="Select all matching nurses across pages"
                             />
                           </th>
                           <th>Nurse</th>
@@ -5039,8 +5028,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredNurses.map((n) => {
-                          const m = calculateNurseMetrics(n, bookings, leads, services, nurses);
+                        {nursePage.rows.map(({ nurse: n, isReferred, refName, isApproved }) => {
+                          const m = getNurseMetrics(n);
                           const nursePhoneDigits = (n.phone || '').replace(/\D/g, '');
                           const nurseLast10 = nursePhoneDigits.length >= 10 ? nursePhoneDigits.slice(-10) : nursePhoneDigits;
                           const userObj = appUsers.find((u) => {
@@ -5170,7 +5159,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               {/* Origin (Referred vs Direct) */}
                               <td>
                                 {(() => {
-                                  const { isReferred, refName, isApproved } = getNurseReferralInfo(n);
 
                                   if (isReferred && refName) {
                                     return (
@@ -5918,7 +5906,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div>
               <h3 className="card-title">All Referrals</h3>
               <p style={{ fontSize: '0.84rem', color: 'var(--neutral-500)', margin: 0 }}>
-                Total: {leads.length} referrals ({leads.filter((l) => l.referralType !== 'nurse' && !l.referredNursePhone && !partnerLeads.some(p => p.id === l.id)).length} Patient, {leads.filter((l) => l.referralType === 'nurse' || Boolean(l.referredNursePhone)).length} Nurse, {partnerLeads.length} Partner) | Nurse rewards and partner commissions are shown separately
+                Total: {leads.length} referrals ({leads.filter((l) => l.referralType !== 'nurse' && !l.referredNursePhone && !partnerLeadIds.has(l.id)).length} Patient, {leads.filter((l) => l.referralType === 'nurse' || Boolean(l.referredNursePhone)).length} Nurse, {partnerLeads.length} Partner) | Nurse rewards and partner commissions are shown separately
               </p>
             </div>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -6065,7 +6053,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   cursor: 'pointer'
                 }}
               >
-                🩺 Patients ({leads.filter((l) => l.referralType !== 'nurse' && !l.referredNursePhone && !partnerLeads.some(pl => pl.id === l.id)).length})
+                🩺 Patients ({leads.filter((l) => l.referralType !== 'nurse' && !l.referredNursePhone && !partnerLeadIds.has(l.id)).length})
               </button>
               <button
                 type="button"
@@ -6165,6 +6153,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onDeleteMultiple: onDeleteMultipleLeads
               })}
               <div className="table-responsive">
+                <AdminTablePagination label="Referrals" {...referralsPage} />
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -6174,7 +6163,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           checked={filteredLeads.length > 0 && filteredLeads.every((l) => selectedLeadIds.has(l.id))}
                           onChange={() => toggleSelectAll(filteredLeads.map((l) => l.id), selectedLeadIds, setSelectedLeadIds)}
                           style={{ cursor: 'pointer', accentColor: '#E11D48', width: 16, height: 16 }}
-                          title="Select / Deselect All Leads"
+                          aria-label="Select all matching Leads across pages"
                         />
                       </th>
                       <th>Lead ID</th>
@@ -6196,17 +6185,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredLeads.map((l) => {
+                    {referralsPage.rows.map((l) => {
                       const isNurseRef = l.referralType === 'nurse' || Boolean(l.referredNursePhone);
-                      const partnerIdSet = new Set(doctorsList.map((d) => d.id));
-                      const partnerPhoneSet = new Set(doctorsList.map((d) => (d.phone || '').replace(/\D/g, '')).filter(Boolean));
-                      const isPartnerRef = Boolean(
-                        l.partnerId ||
-                        (l.nurseId && partnerIdSet.has(l.nurseId)) ||
-                        (l.referredNursePhone && partnerPhoneSet.has(l.referredNursePhone.replace(/\D/g, ''))) ||
-                        (l.nursePhone && partnerPhoneSet.has(l.nursePhone.replace(/\D/g, ''))) ||
-                        (l.nurseName && (l.nurseName.toLowerCase().includes('partner') || l.nurseName.toLowerCase().includes('doctor')))
-                      );
+                      const isPartnerRef = isPartnerReferral(l);
                       const partnerUser = isPartnerRef
                         ? doctorsList.find(d => d.id === l.partnerId || (l.nurseId && d.id === l.nurseId) || (d.phone && (l.nursePhone || l.referredNursePhone) && d.phone.replace(/\D/g, '') === (l.nursePhone || l.referredNursePhone || '').replace(/\D/g, '')))
                         : null;
@@ -6951,6 +6932,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                 ) : (
                   <div className="table-responsive">
+                    <AdminTablePagination label="Partners" {...partnersPage} />
                     <table className="data-table">
                       <thead>
                         <tr>
@@ -6965,7 +6947,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredDoctorsList.map((doc) => {
+                        {partnersPage.rows.map((doc) => {
                           const docStatus = parseUserStatus(doc);
                           const isPending = docStatus === 'Pending Verification';
                           const isRevealed = revealedPinIds[doc.id];
@@ -7343,6 +7325,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                 ) : (
                   <div className="table-responsive">
+                    <AdminTablePagination label="Partner referrals" {...partnerReferralsPage} />
                     <table className="data-table">
                       <thead>
                         <tr>
@@ -7357,7 +7340,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredPartnerLeads.map((l) => {
+                        {partnerReferralsPage.rows.map((l) => {
                           const isPending = l.status === 'Pending Approval' || l.status === 'Submitted';
                           const isAccepted = l.status === 'Approved' || l.status === 'Converted';
                           const isRejected = l.status === 'Rejected';
@@ -7701,6 +7684,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onDeleteMultiple: onDeleteMultipleConsultations
                   })}
                   <div className="table-responsive">
+                    <AdminTablePagination label="Consultations" {...consultationsPage} />
                     <table className="data-table">
                       <thead>
                         <tr>
@@ -7710,7 +7694,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               checked={filteredConsults.length > 0 && filteredConsults.every((c) => selectedConsultIds.has(c.id))}
                               onChange={() => toggleSelectAll(filteredConsults.map((c) => c.id), selectedConsultIds, setSelectedConsultIds)}
                               style={{ cursor: 'pointer', accentColor: '#E11D48', width: 16, height: 16 }}
-                              title="Select / Deselect All Consultations"
+                              aria-label="Select all matching Consultations across pages"
                             />
                           </th>
                           <th>Request ID</th>
@@ -7726,7 +7710,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredConsults.map((c) => {
+                        {consultationsPage.rows.map((c) => {
                           const isSelected = selectedConsultIds.has(c.id);
                           return (
                             <tr key={c.id} style={{ background: isSelected ? '#FFF1F2' : undefined }}>
@@ -8324,6 +8308,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onDeleteMultiple: onDeleteMultipleAppUsers
                 })}
                 <div className="table-responsive">
+                  <AdminTablePagination label="Staff credentials" {...credentialsPage} />
                   <table className="data-table">
                     <thead>
                       <tr>
@@ -8333,7 +8318,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             checked={filteredUsers.length > 0 && filteredUsers.every((u) => selectedUserIds.has(u.id))}
                             onChange={() => toggleSelectAll(filteredUsers.map((u) => u.id), selectedUserIds, setSelectedUserIds)}
                             style={{ cursor: 'pointer', accentColor: '#E11D48', width: 16, height: 16 }}
-                            title="Select / Deselect All Users"
+                            aria-label="Select all matching Users across pages"
                           />
                         </th>
                         <th>Account Name & Designation</th>
@@ -8346,7 +8331,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredUsers.map((u) => {
+                      {credentialsPage.rows.map((u) => {
                         const isRevealed = showAllPins || revealedPinIds[u.id];
                         const displayPin = (u.pin && u.pin !== '••••' && u.pin.trim() !== '')
                           ? u.pin.trim()
@@ -8852,6 +8837,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onDeleteMultiple: handleDeleteMultipleStorage
                 })}
                 <div className="table-responsive">
+                  <AdminTablePagination label="Files" {...storagePage} />
                   <table className="data-table">
                     <thead>
                       <tr>
@@ -8861,7 +8847,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             checked={filteredStorageObjects.length > 0 && filteredStorageObjects.every((o) => selectedStorageIds.has(o.id))}
                             onChange={() => toggleSelectAll(filteredStorageObjects.map((o) => o.id), selectedStorageIds, setSelectedStorageIds)}
                             style={{ cursor: 'pointer', accentColor: '#E11D48', width: 16, height: 16 }}
-                            title="Select / Deselect All Files"
+                            aria-label="Select all matching Files across pages"
                           />
                         </th>
                         <th>Object Key & File Name</th>
@@ -8873,7 +8859,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredStorageObjects.map((obj) => {
+                      {storagePage.rows.map((obj) => {
                         const isPrescription = obj.category === 'prescriptions';
                         const isInvoice = obj.category === 'invoices';
                         const isSelected = selectedStorageIds.has(obj.id);

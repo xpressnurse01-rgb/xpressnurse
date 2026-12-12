@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@supabase/supabase-js';
 import type { Booking, NurseEarningsChange, NurseProfile } from '../types';
-import { calculateNurseMetrics, calculateNursePayout } from './nurseCalculations';
+import { calculateNurseMetrics, calculateNursePayout, createNurseMetricsCalculator } from './nurseCalculations';
 import { dbFetchNurseEarningsHistory, dbFetchNurses, dbRecordNurseEarningsChange, dbUpdateNurseById, SettlementAdminVerificationRequired, supabase, verifySettlementAdmin } from './supabase';
 
 const nurse: NurseProfile = {
@@ -32,6 +32,15 @@ function testSession(id: string, appMetadata: Session['user']['app_metadata']): 
 afterEach(() => vi.restoreAllMocks());
 
 describe('nurse earnings', () => {
+  it('reuses roster totals while keeping booking deduplication and nurse-specific overrides', () => {
+    const bookings = [completed, completed, awaitingApproval];
+    const calculateForRoster = createNurseMetricsCalculator(bookings, [], [], []);
+    const calculated = calculateForRoster(nurse);
+
+    expect(calculated).toEqual(calculateNurseMetrics(nurse, bookings));
+    expect(calculateForRoster(nurse)).toBe(calculated);
+    expect(calculateForRoster({ ...nurse, receivedEarningsOverride: 0 })).toMatchObject({ receivedEarnings: 0 });
+  });
   it('moves duty and referral earnings from pending to received on approval', () => {
     const bookings = [completed, awaitingApproval];
     expect(calculateNurseMetrics(nurse, bookings)).toMatchObject({ receivedEarnings: 800, pendingEarnings: 400 });
