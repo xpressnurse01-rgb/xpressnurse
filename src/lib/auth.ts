@@ -123,6 +123,8 @@ export async function authenticateUserSecure(
     };
   }
 
+  let adminAuthFailure = 'No Supabase Auth user was returned for this account.';
+
   try {
     // 2. Format identifier for Supabase Auth (if user was created in auth.users)
     try {
@@ -134,6 +136,8 @@ export async function authenticateUserSecure(
         email: emailToAuth,
         password: secret
       });
+
+      if (authError) adminAuthFailure = authError.message;
 
       if (!authError && authData?.user) {
         const roleFromMeta = (authData.user.app_metadata?.role || authData.user.user_metadata?.role || 'nurse') as AppUser['role'];
@@ -176,8 +180,9 @@ export async function authenticateUserSecure(
           message: `Authenticated successfully as ${verifiedUser.role.toUpperCase()}.`
         };
       }
-    } catch {
-      // Supabase Auth signInWithPassword non-blocking fallback to app_users table
+    } catch (error) {
+      // Keep legacy staff login independent, but preserve the Supabase failure for admin diagnostics.
+      if (expectedRole === 'admin' && error instanceof Error) adminAuthFailure = error.message;
     }
 
     if (expectedRole === 'admin') {
@@ -186,7 +191,7 @@ export async function authenticateUserSecure(
         success: false,
         message: attempt.isLocked
           ? `Too many sign-in attempts. Try again in ${attempt.remainingSeconds} seconds.`
-          : 'Admin sign-in failed. Check your Supabase admin email and password.'
+          : `Supabase admin sign-in failed: ${adminAuthFailure}. Use the password for an account in this project's Supabase Auth users. The legacy admin PIN is not a Supabase password.`
       };
     }
 
