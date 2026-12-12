@@ -8670,11 +8670,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
                 <KeyRound size={18} style={{ color: '#38BDF8' }} />
                 <h4 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', margin: 0 }}>
-                  PIN-Based Unified Portal Authentication
+                  Staff Sign-In
                 </h4>
               </div>
               <p style={{ fontSize: '0.84rem', color: '#CBD5E1', lineHeight: 1.5, margin: 0 }}>
-                Every nurse, doctor, administrator, and registered patient logs in using their registered identifier (Phone or Email) and their authorized 4-digit PIN. No complex passwords required.
+                Administrators sign in with a Supabase admin email and password. Nurses, doctors, and patients can sign in with their registered identifier and PIN.
               </p>
             </div>
 
@@ -12303,7 +12303,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               >
                 <option value="nurse">Nurse</option>
                 <option value="doctor">Others (Referral Partner)</option>
-                <option value="admin">Administrator</option>
+                <option value="admin">Administrator (Supabase Auth)</option>
                 <option value="patient">Patient</option>
               </select>
             </div>

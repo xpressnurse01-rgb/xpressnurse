@@ -1,5 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from '../src/lib/auth';
+import { AuthError } from '@supabase/supabase-js';
+import type { Session } from '@supabase/supabase-js';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
+import { authenticateUserSecure, checkRateLimit, recordFailedAttempt, clearFailedAttempts } from '../src/lib/auth';
+import { dbRecordNurseEarningsChange, supabase } from '../src/lib/supabase';
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('Hardened Authentication & Brute-Force Rate Limiting', () => {
   const testUser = 'nurse.test@xpressnurse.in';
@@ -49,43 +54,83 @@ describe('Hardened Authentication & Brute-Force Rate Limiting', () => {
     expect(status.isLocked).toBe(false);
   });
 
-  it('authenticates valid credentials from app_users database table and seed directory', async () => {
-    const { authenticateUserSecure } = await import('../src/lib/auth');
-    
-    // Admin by email
-    const adminRes = await authenticateUserSecure('admin@xpressnurse.in', '2026');
-    expect(adminRes.success).toBe(true);
-    expect(adminRes.user?.role).toBe('admin');
+});
 
-    // Admin by shortcut identifier 'admin'
-    const adminShortRes = await authenticateUserSecure('admin', '2026');
-    expect(adminShortRes.success).toBe(true);
-    expect(adminShortRes.user?.role).toBe('admin');
-
-    // Admin by phone
-    const adminPhoneRes = await authenticateUserSecure('7569657371', '2026');
-    expect(adminPhoneRes.success).toBe(true);
-    expect(adminPhoneRes.user?.role).toBe('admin');
-
-    // Doctor
-    const docRes = await authenticateUserSecure('dr.reddy@xpressnurse.in', '4321');
-    expect(docRes.success).toBe(true);
-    expect(docRes.user?.role).toBe('doctor');
-
-    // Nurse
-    const nurseRes = await authenticateUserSecure('priya.nursing@xpressnurse.in', '1001');
-    expect(nurseRes.success).toBe(true);
-    expect(nurseRes.user?.role).toBe('nurse');
+describe('Admin login and payout access', () => {
+  const email = 'office@example.test';
+  const sessionWithRole = (role: string): Session => ({
+    access_token: 'test-token', refresh_token: 'test-refresh', expires_in: 3600, token_type: 'bearer',
+    user: { id: 'admin-id', email, app_metadata: { role }, user_metadata: { role: 'admin' }, aud: 'authenticated', created_at: '' }
   });
 
-  it('rejects incorrect PINs and returns remaining attempts message', async () => {
-    const { authenticateUserSecure } = await import('../src/lib/auth');
-    const wrongPinUser = 'wrongpin.test@xpressnurse.in';
-    clearFailedAttempts(wrongPinUser);
+  beforeEach(() => clearFailedAttempts(email));
 
-    const failRes = await authenticateUserSecure(wrongPinUser, '9999');
-    expect(failRes.success).toBe(false);
-    expect(failRes.message).toContain('Invalid credentials');
-    expect(failRes.message).toContain('4 attempts remaining');
+  it('uses the Admin Login session to save payouts without signing in again', async () => {
+    const session = sessionWithRole('admin');
+    const signIn = vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({ data: { session, user: session.user }, error: null });
+    vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session }, error: null });
+    const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: null, error: null } as Awaited<ReturnType<typeof supabase.rpc>>);
+
+    await expect(authenticateUserSecure(email, 'sample-password', 'admin')).resolves.toMatchObject({
+      success: true, user: { id: 'admin-id', role: 'admin' }
+    });
+    await dbRecordNurseEarningsChange('nurse-id', {
+      received: 700, pending: 0, previousReceived: null, previousPending: null,
+      automaticReceived: 0, automaticPending: 700, reason: 'Test payout'
+    });
+
+    expect(signIn).toHaveBeenCalledExactlyOnceWith({ email, password: 'sample-password' });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('record_nurse_earnings_change', expect.objectContaining({ p_nurse_id: 'nurse-id' }));
+  });
+
+  it('rejects a failed Admin Login without trying a legacy PIN', async () => {
+    vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: { user: null, session: null }, error: new AuthError('Invalid login credentials', 400)
+    });
+    const from = vi.spyOn(supabase, 'from');
+
+    await expect(authenticateUserSecure(email, '1234', 'admin')).resolves.toMatchObject({ success: false });
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('rejects a role stored only in editable user metadata', async () => {
+    const session = sessionWithRole('nurse');
+    vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({ data: { session, user: session.user }, error: null });
+    const signOut = vi.spyOn(supabase.auth, 'signOut').mockResolvedValue({ error: null });
+
+    await expect(authenticateUserSecure(email, 'sample-password', 'admin')).resolves.toMatchObject({ success: false });
+    expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+});
+
+describe('Legacy staff PIN login', () => {
+  const email = 'staff@example.test';
+
+  function useMockStaff(role: 'nurse' | 'doctor') {
+    const staff = { id: 'staff-1', role, name: 'Test staff', email, identifier: email, pin: '1234', status: 'Active' };
+    const query = {
+      select: vi.fn().mockReturnThis(), neq: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis(),
+      limit: vi.fn((limit: number) => limit === 1
+        ? { maybeSingle: async () => ({ data: staff, error: null }) }
+        : Promise.resolve({ data: [staff], error: null }))
+    };
+    vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: { user: null, session: null }, error: new AuthError('Invalid login credentials', 400)
+    });
+    vi.spyOn(supabase, 'from').mockReturnValue(query as unknown as ReturnType<typeof supabase.from>);
+  }
+
+  beforeEach(() => clearFailedAttempts(email));
+
+  it.each(['nurse', 'doctor'] as const)('accepts a valid %s PIN', async (role) => {
+    useMockStaff(role);
+    await expect(authenticateUserSecure(email, '1234', role)).resolves.toMatchObject({ success: true, user: { role } });
+  });
+
+  it('rejects an incorrect staff PIN and reports the remaining attempts', async () => {
+    useMockStaff('nurse');
+    await expect(authenticateUserSecure(email, '9999', 'nurse')).resolves.toMatchObject({
+      success: false, message: expect.stringContaining('4 attempts remaining')
+    });
   });
 });

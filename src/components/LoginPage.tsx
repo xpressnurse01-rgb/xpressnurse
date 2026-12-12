@@ -456,13 +456,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setSuccessMsg('');
 
     if (!identifier.trim()) {
-      setErrorMsg('Please enter your registered staff email or phone number.');
+      setErrorMsg(role === 'admin' ? 'Enter your admin account email.' : 'Please enter your registered staff email or phone number.');
       return;
     }
 
     const cleanPin = pin.trim();
     if (!cleanPin) {
-      setErrorMsg(role === 'doctor' ? 'Please enter your 4-digit security PIN.' : 'Please enter your PIN or account password.');
+      setErrorMsg(role === 'admin' ? 'Enter your admin account password.' : role === 'doctor' ? 'Please enter your 4-digit security PIN.' : 'Please enter your PIN or account password.');
       return;
     }
 
@@ -475,7 +475,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     try {
       // Authenticate strictly against the active portal role (nurse, doctor, or admin)
-      const authResult = await dbVerifyUserPin(role, identifier.trim(), /^\d{4}$/.test(cleanPin) ? cleanPin : pin);
+      const credential = role !== 'admin' && /^\d{4}$/.test(cleanPin) ? cleanPin : pin;
+      const authResult = await dbVerifyUserPin(role, identifier.trim(), credential);
 
       if (!authResult.success) {
         setIsLoading(false);
@@ -786,7 +787,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <div className="form-group">
                 <label className="form-label">
                   {role === 'admin' 
-                    ? 'Admin Email / Staff ID' 
+                    ? 'Admin account email'
                     : role === 'doctor'
                     ? 'Others / Doctor Email or Phone Number'
                     : 'Nurse Email or Mobile Number'}
@@ -794,7 +795,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <div className="login-input-wrap">
                   <User size={17} className="input-icon" />
                   <input
-                    type="text"
+                    type={role === 'admin' ? 'email' : 'text'}
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     autoComplete="username"
@@ -803,11 +804,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 </div>
               </div>
 
-              {/* Field: 4-Digit Security PIN */}
+              {/* Field: Staff credential */}
               <div className="form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <label className="form-label">
-                    {role === 'doctor' ? '4-Digit Security PIN' : 'PIN or Password'}
+                    {role === 'admin' ? 'Password' : role === 'doctor' ? '4-Digit Security PIN' : 'PIN or Password'}
                   </label>
                 </div>
                 <div className="login-input-wrap" style={{ position: 'relative' }}>
@@ -845,7 +846,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </button>
                 </div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--neutral-500)', marginTop: '0.35rem' }}>
-                  {role === 'doctor' ? 'Enter your 4-digit PIN.' : 'Use your verified account password to access the settlement ledger.'}
+                  {role === 'admin' ? 'Use your Supabase admin account to sign in.' : role === 'doctor' ? 'Enter your 4-digit PIN.' : 'Use your account password to access the settlement ledger.'}
                 </div>
               </div>
 

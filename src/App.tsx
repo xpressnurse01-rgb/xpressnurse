@@ -83,6 +83,7 @@ import {
 } from './types';
 import { uploadToCloudflareStorage } from './lib/cloudflareStorage';
 import { formatDateDDMMYY } from './lib/dateUtils';
+import { getAdminUserFromSession } from './lib/auth';
 import { isNurseApprovalBlocked, isNurseApproved, resolveNurseStatus } from './lib/nurseStatus';
 import {
   deduplicateBookings,
@@ -595,9 +596,25 @@ export const App: React.FC = () => {
     );
   };
 
-  const [authUser, setAuthUser] = useState<AppUser | null>(() => {
+  const [storedAuthUser, setAuthUser] = useState<AppUser | null>(() => {
     return resolveSessionUser();
   });
+  const [adminSessionUser, setAdminSessionUser] = useState<AppUser | null | undefined>(undefined);
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const admin = getAdminUserFromSession(session);
+      setAdminSessionUser((previous) => (
+        previous && admin && previous.id === admin.id && previous.name === admin.name &&
+        previous.email === admin.email && previous.phone === admin.phone ? previous : admin
+      ));
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const authUser = currentPath === '/admin' || storedAuthUser?.role === 'admin'
+    ? adminSessionUser ?? null
+    : storedAuthUser;
 
   // Keep authUser in sync with current route and tab session
   useEffect(() => {
@@ -931,7 +948,8 @@ export const App: React.FC = () => {
   };
 
   const refreshAllDataFromDb = (force = false): Promise<void> => {
-    const sessionUser = authUser || resolveSessionUser(window.location.pathname);
+    const candidate = authUser || resolveSessionUser(window.location.pathname);
+    const sessionUser = candidate?.role === 'admin' ? adminSessionUser ?? null : candidate;
     const key = sessionUser ? `${sessionUser.role}:${sessionUser.id}` : 'public';
     if (dbRefreshInProgress.current?.key === key) return dbRefreshInProgress.current.promise;
     const now = Date.now();
@@ -3092,8 +3110,11 @@ export const App: React.FC = () => {
           )}
 
           {/* Route: /admin -> Admin Operations & Dispatch */}
-          {currentPath === '/admin' && (
-            <AuthGuard user={authUser} requiredRole="admin" onNavigate={navigate}>
+          {currentPath === '/admin' && adminSessionUser === undefined && (
+            <div className="container section-spacing" role="status">Loading Admin session…</div>
+          )}
+          {currentPath === '/admin' && adminSessionUser !== undefined && (
+            <AuthGuard user={adminSessionUser} requiredRole="admin" onNavigate={navigate}>
               <AdminDashboard
                 bookings={uniqueBookings}
                 nurses={nurses}

@@ -3,7 +3,6 @@ import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { calculateNursePayout } from '../lib/nurseCalculations';
-import { hasVerifiedSettlementAdmin, SettlementAdminVerificationRequired } from '../lib/supabase';
 import type { NurseEarningsChange, NurseProfile } from '../types';
 
 interface NurseEarningsModalProps {
@@ -27,23 +26,15 @@ export function NurseEarningsModal({ nurse, automaticReceived, automaticPending,
   const [receivedInput, setReceivedInput] = useState(previousReceived?.toString() ?? '');
   const [pendingInput, setPendingInput] = useState(previousPending?.toString() ?? '');
   const [reason, setReason] = useState('');
-  const [adminSession, setAdminSession] = useState<'loading' | 'missing' | 'active'>('loading');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const dialog = useRef<HTMLDivElement>(null);
   useBodyScrollLock(true);
 
   useEffect(() => {
-    let active = true;
     const opener = document.activeElement;
     dialog.current?.focus();
-    hasVerifiedSettlementAdmin().then((verified) => {
-      if (active) setAdminSession(verified ? 'active' : 'missing');
-    }).catch(() => {
-      if (active) setAdminSession('missing');
-    });
     return () => {
-      active = false;
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
   }, []);
@@ -55,7 +46,7 @@ export function NurseEarningsModal({ nurse, automaticReceived, automaticPending,
 
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
-    if (isSaving || adminSession !== 'active' || !reason.trim()) return;
+    if (isSaving || !reason.trim()) return;
     setError('');
     if (mode === 'payout' && (!payout || payout.received > balanceLimit)) {
       setError('Enter a payout amount within the pending balance.');
@@ -75,7 +66,6 @@ export function NurseEarningsModal({ nurse, automaticReceived, automaticPending,
       });
       onClose();
     } catch (err) {
-      if (err instanceof SettlementAdminVerificationRequired) setAdminSession('missing');
       setError(err instanceof Error ? err.message : 'Could not save earnings. Try again.');
     } finally {
       setIsSaving(false);
@@ -105,14 +95,7 @@ export function NurseEarningsModal({ nurse, automaticReceived, automaticPending,
           </div>
 
           {error && <p role="alert" style={{ color: '#B91C1C', margin: '0 0 0.75rem' }}>{error}</p>}
-          {adminSession === 'missing' && (
-            <div style={{ background: '#F8FAFC', borderRadius: 8, padding: '0.75rem', marginBottom: '1rem' }}>
-              <p style={{ color: '#475569', fontSize: '0.85rem', margin: '0 0 0.65rem' }}>Sign in with your admin account password to save payouts.</p>
-              <a className="btn btn-outline" href="/login?portal=admin">Open Admin Login</a>
-            </div>
-          )}
-
-          {adminSession === 'active' && <form onSubmit={handleSave}>
+          <form onSubmit={handleSave}>
             <label className="form-label" htmlFor="earnings-action">Action</label>
             <select id="earnings-action" className="form-control" value={mode} disabled={isSaving} onChange={(event) => setMode(event.target.value === 'adjust' ? 'adjust' : 'payout')}>
               <option value="payout">Record a payout</option>
@@ -148,10 +131,10 @@ export function NurseEarningsModal({ nurse, automaticReceived, automaticPending,
               <label className="form-label" htmlFor="payout-reason">Reason visible to the nurse</label>
               <textarea id="payout-reason" className="form-control" rows={2} required maxLength={500} value={reason} disabled={isSaving} onChange={(event) => setReason(event.target.value)} />
             </div>
-            <button type="submit" className="btn btn-primary" style={{ marginTop: '0.85rem' }} disabled={isSaving || adminSession !== 'active' || !reason.trim() || (mode === 'payout' ? !payout : !adjustmentChanged)}>
+            <button type="submit" className="btn btn-primary" style={{ marginTop: '0.85rem' }} disabled={isSaving || !reason.trim() || (mode === 'payout' ? !payout : !adjustmentChanged)}>
               {isSaving ? 'Saving…' : mode === 'payout' ? 'Save Payout' : 'Save Adjustment'}
             </button>
-          </form>}
+          </form>
         </div>
       </div>
     </div>

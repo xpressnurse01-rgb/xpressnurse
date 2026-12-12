@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { Session } from '@supabase/supabase-js';
 import { AppUser } from '../types';
 import { isNurseApprovalBlocked, isNurseApproved, resolveNurseStatus } from './nurseStatus';
 
@@ -76,10 +77,25 @@ export function clearFailedAttempts(identifier: string): void {
   failedAttemptsMap.delete(key);
 }
 
+export function getAdminUserFromSession(session: Session | null): AppUser | null {
+  const user = session?.user;
+  if (!user || user.app_metadata?.role !== 'admin') return null;
+
+  return {
+    id: user.id,
+    role: 'admin',
+    identifier: user.email || user.id,
+    name: typeof user.user_metadata?.name === 'string' ? user.user_metadata.name : 'Administrator',
+    pin: '••••',
+    email: user.email,
+    phone: user.phone
+  };
+}
+
 /**
  * Hardened Server-Backed Authentication
  * 1. Checks rate-limiting / brute-force throttle
- * 2. Authenticates through Supabase Auth (or authoritative database app_users table)
+ * 2. Authenticates admins through Supabase Auth and supports legacy PIN login for other staff
  * 3. Never returns or stores credentials in plaintext
  */
 export async function authenticateUserSecure(
@@ -93,6 +109,9 @@ export async function authenticateUserSecure(
 
   if (!cleanId || !cleanSecret) {
     return { success: false, message: 'Please enter both your identifier and credentials.' };
+  }
+  if (expectedRole === 'admin' && !cleanId.includes('@')) {
+    return { success: false, message: 'Enter your admin account email and password.' };
   }
 
   // 1. Rate-limit check
@@ -117,17 +136,26 @@ export async function authenticateUserSecure(
       });
 
       if (!authError && authData?.user) {
-        clearFailedAttempts(cleanId);
-        if (cleanDigits) clearFailedAttempts(cleanDigits);
-        
         const roleFromMeta = (authData.user.app_metadata?.role || authData.user.user_metadata?.role || 'nurse') as AppUser['role'];
+        if (expectedRole === 'admin' || roleFromMeta === 'admin') {
+          const admin = getAdminUserFromSession(authData.session);
+          if (!admin) {
+            await supabase.auth.signOut({ scope: 'local' });
+            return { success: false, message: 'This account does not have the Supabase admin role.' };
+          }
+          clearFailedAttempts(cleanId);
+          return { success: true, user: admin, message: 'Signed in as administrator.' };
+        }
         
-        if (expectedRole && expectedRole !== 'any' && roleFromMeta !== expectedRole && roleFromMeta !== 'admin') {
+        if (expectedRole && expectedRole !== 'any' && roleFromMeta !== expectedRole) {
           return {
             success: false,
             message: `Access denied. Your account role (${roleFromMeta}) does not have permission for the ${expectedRole} portal.`
           };
         }
+
+        clearFailedAttempts(cleanId);
+        if (cleanDigits) clearFailedAttempts(cleanDigits);
 
         const verifiedUser: AppUser = {
           id: roleFromMeta === 'nurse' && typeof authData.user.app_metadata?.nurse_id === 'string'
@@ -152,14 +180,25 @@ export async function authenticateUserSecure(
       // Supabase Auth signInWithPassword non-blocking fallback to app_users table
     }
 
-    // 3. Authoritative Database Authentication strictly via Supabase `app_users` table
+    if (expectedRole === 'admin') {
+      const attempt = recordFailedAttempt(cleanId);
+      return {
+        success: false,
+        message: attempt.isLocked
+          ? `Too many sign-in attempts. Try again in ${attempt.remainingSeconds} seconds.`
+          : 'Admin sign-in failed. Check your Supabase admin email and password.'
+      };
+    }
+
+    // 3. Legacy PIN authentication for non-admin staff.
     const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
 
     try {
       // SECURITY: Target ONLY the user being authenticated instead of downloading the entire database table
       let userQuery = supabase
         .from('app_users')
-        .select('id, role, identifier, name, pin, phone, email, designation, service_area, avatar_url, status, certificate_url, experience_years, commission_percent, currently_working_at, profession, city, district');
+        .select('id, role, identifier, name, pin, phone, email, designation, service_area, avatar_url, status, certificate_url, experience_years, commission_percent, currently_working_at, profession, city, district')
+        .neq('role', 'admin');
 
       if (expectedRole && expectedRole !== 'any') {
         userQuery = userQuery.eq('role', expectedRole);
@@ -178,10 +217,6 @@ export async function authenticateUserSecure(
         orClauses.push(`identifier.ilike.${cleanId}`);
         orClauses.push(`name.ilike.${cleanId}`);
       }
-      if (cleanId === 'admin') {
-        orClauses.push(`role.eq.admin`);
-      }
-
       if (orClauses.length > 0) {
         userQuery = userQuery.or(orClauses.join(','));
       }
@@ -190,6 +225,7 @@ export async function authenticateUserSecure(
 
       if (!dbErr && dbUsers && dbUsers.length > 0) {
         const candidates = dbUsers.filter((u: any) => {
+          if (u.role === 'admin') return false;
           // Strict Role Isolation: never allow admin, doctor, or nurse logins to cross over
           if (expectedRole && expectedRole !== 'any') {
             if (u.role !== expectedRole) return false;
@@ -219,8 +255,7 @@ export async function authenticateUserSecure(
             uEmail === cleanId ||
             uPhone === cleanId ||
             uUid === cleanId ||
-            uName === cleanId ||
-            (cleanId === 'admin' && u.role === 'admin')
+            uName === cleanId
           );
         });
 

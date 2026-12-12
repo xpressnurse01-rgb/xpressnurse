@@ -10,7 +10,7 @@ import {
   AppUser,
   Coupon 
 } from '../types';
-import { authenticateUserSecure } from './auth';
+import { authenticateUserSecure, getAdminUserFromSession } from './auth';
 import { isNurseApprovalBlocked, isNurseApproved, resolveNurseStatus } from './nurseStatus';
 
 export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL || '';
@@ -715,7 +715,7 @@ export class SettlementAdminVerificationRequired extends Error {}
 
 export async function hasVerifiedSettlementAdmin(): Promise<boolean> {
   const { data: { session } } = await supabase.auth.getSession();
-  return session?.user.app_metadata.role === 'admin';
+  return Boolean(getAdminUserFromSession(session));
 }
 
 export async function dbRecordNurseEarningsChange(id: string, change: NurseEarningsChange): Promise<void> {
