@@ -743,6 +743,9 @@ export const App: React.FC = () => {
   };
 
   const handleLogout = () => {
+    void supabase.auth.signOut({ scope: 'local' }).catch((error) => {
+      console.warn('[Auth] Local sign-out warning:', error);
+    });
     setAuthUser(null);
     try {
       sessionStorage.removeItem('xn_auth_user');
