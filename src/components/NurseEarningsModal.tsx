@@ -20,7 +20,9 @@ export function NurseEarningsModal({ nurse, automaticReceived, automaticPending,
   const previousReceived = nurse.receivedEarningsOverride ?? null;
   const previousPending = nurse.pendingEarningsOverride ?? null;
   const received = previousReceived ?? automaticReceived;
-  const pending = previousPending ?? automaticPending;
+  const automaticTotalEarned = automaticReceived + automaticPending;
+  const currentAutomaticPending = Math.max(0, automaticTotalEarned - received);
+  const pending = previousPending ?? currentAutomaticPending;
   const [mode, setMode] = useState<'payout' | 'adjust'>('payout');
   const [amount, setAmount] = useState('');
   const [receivedInput, setReceivedInput] = useState(previousReceived?.toString() ?? '');
@@ -57,11 +59,12 @@ export function NurseEarningsModal({ nurse, automaticReceived, automaticPending,
     try {
       await onSave(nurse.id, {
         received: payout && mode === 'payout' ? payout.received : adjustedReceived,
-        pending: payout && mode === 'payout' ? payout.pending : adjustedPending,
+        pending: mode === 'payout' ? null : adjustedPending,
+        isPayout: mode === 'payout',
         previousReceived,
         previousPending,
         automaticReceived,
-        automaticPending,
+        automaticPending: currentAutomaticPending,
         reason: reason.trim()
       });
       onClose();
@@ -129,7 +132,7 @@ export function NurseEarningsModal({ nurse, automaticReceived, automaticPending,
                   <div>
                     <label className="form-label" htmlFor="adjust-pending">Still to pay (₹)</label>
                     <input id="adjust-pending" type="number" min={0} max={balanceLimit} step={0.01} value={pendingInput} disabled={isSaving}
-                      placeholder={String(automaticPending)} className="form-control" onChange={(event) => setPendingInput(event.target.value)} />
+                      placeholder={String(currentAutomaticPending)} className="form-control" onChange={(event) => setPendingInput(event.target.value)} />
                   </div>
                 </div>
               </div>

@@ -731,7 +731,8 @@ export async function dbRecordNurseEarningsChange(id: string, change: NurseEarni
     p_expected_pending: change.previousPending,
     p_automatic_received: change.automaticReceived,
     p_automatic_pending: change.automaticPending,
-    p_reason: change.reason.trim()
+    p_reason: change.reason.trim(),
+    p_is_payout: change.isPayout ?? false
   });
   if (error?.code === 'PGRST202') throw new Error('The nurse settlements migration is missing from Supabase.');
   if (error?.code === 'PGRST301' || error?.code === 'PGRST303' || error?.code === '42501') {

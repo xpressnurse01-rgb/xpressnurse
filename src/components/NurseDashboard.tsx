@@ -263,7 +263,6 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
     totalPoints,
     referralCode
   } = metrics;
-  const totalEarnings = receivedEarnings + pendingEarnings;
 
   interface TransactionLedgerItem {
     id: string;
@@ -273,7 +272,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
     date: string;
     amount?: number;
     points?: number;
-    status: 'Settled' | 'Pending Approval' | 'Credited';
+    status: 'Settled' | 'Pending Approval' | 'Payment Due' | 'Credited';
     bookingId?: string;
     balanceChange?: string;
   }
@@ -298,10 +297,10 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
         id: `TX-DUTY-${v.id}`,
         category: 'duty',
         title: `Clinical Care: ${v.serviceTitle}`,
-        description: `Patient: ${v.patientName} (${v.area || 'Hyderabad'}) • Doorstep Care Completed`,
+        description: `Patient: ${v.patientName} (${v.area || 'Hyderabad'}) • Completed; payment is still due`,
         date: formatDateDDMMYY(v.preferredDate || v.createdAt, 'Recent'),
         amount: payout,
-        status: 'Settled',
+        status: 'Payment Due',
         bookingId: v.id
       });
     });
@@ -330,10 +329,10 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
         id: `TX-REF-${v.id}`,
         category: 'referral',
         title: `10% Referral Commission: ${v.serviceTitle}`,
-        description: `Referred Patient: ${v.patientName} • Care Completed & Billed`,
+        description: `Referred patient: ${v.patientName} • Completed; referral payment is still due`,
         date: formatDateDDMMYY(v.preferredDate || v.createdAt, 'Recent'),
         amount: commission,
-        status: 'Settled',
+        status: 'Payment Due',
         bookingId: v.id
       });
     });
@@ -638,10 +637,18 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                 textAlign: 'center',
                 cursor: 'pointer'
               }}
-              title="Click to view Duty & Referral Earnings"
+              title="Separate amounts already paid from amounts still owed"
             >
-              <div style={{ fontSize: '0.7rem', color: '#92400E', fontWeight: 600 }}>Earnings</div>
-              <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#B45309' }}>₹{totalEarnings.toLocaleString('en-IN')}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem', width: '100%' }}>
+                <div>
+                  <div style={{ fontSize: '0.68rem', color: '#065F46', fontWeight: 700 }}>Already paid</div>
+                  <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#047857' }}>₹{receivedEarnings.toLocaleString('en-IN')}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.68rem', color: '#92400E', fontWeight: 700 }}>To be paid</div>
+                  <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#B45309' }}>₹{pendingEarnings.toLocaleString('en-IN')}</div>
+                </div>
+              </div>
             </div>
             <a
               href="https://wa.me/917569657371"
@@ -892,17 +899,20 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '0.85rem', color: '#64748B', fontWeight: 600 }}>Total Earnings</span>
+                  <span style={{ fontSize: '0.85rem', color: '#64748B', fontWeight: 600 }}>Payments</span>
                   <div style={{ width: 36, height: 36, borderRadius: 10, background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Coins size={18} />
                   </div>
                 </div>
-                <div style={{ fontSize: '2rem', fontWeight: 900, color: '#059669', margin: '0.4rem 0' }}>
-                  ₹{totalEarnings.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 700, display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                  <span>₹{receivedEarnings.toLocaleString('en-IN')} received</span>
-                  <span>₹{pendingEarnings.toLocaleString('en-IN')} pending</span>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginTop: '0.55rem' }}>
+                  <div style={{ background: '#ECFDF5', borderRadius: 10, padding: '0.55rem' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#047857', fontWeight: 700 }}>Already paid</div>
+                    <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#047857' }}>₹{receivedEarnings.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div style={{ background: '#FFFBEB', borderRadius: 10, padding: '0.55rem' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#B45309', fontWeight: 700 }}>Still to pay</div>
+                    <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#B45309' }}>₹{pendingEarnings.toLocaleString('en-IN')}</div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2070,11 +2080,11 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
               <div>
                 <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap' }}>
                   <div>
-                    <div style={{ fontSize: '0.85rem', color: '#D1FAE5', fontWeight: 600 }}>Received Amount</div>
+                    <div style={{ fontSize: '0.85rem', color: '#D1FAE5', fontWeight: 600 }}>Already paid to me</div>
                     <strong style={{ fontSize: '1.8rem' }}>₹{receivedEarnings.toLocaleString('en-IN')}</strong>
                   </div>
                   <div>
-                    <div style={{ fontSize: '0.85rem', color: '#D1FAE5', fontWeight: 600 }}>Pending Earnings</div>
+                    <div style={{ fontSize: '0.85rem', color: '#D1FAE5', fontWeight: 600 }}>Still to be paid</div>
                     <strong style={{ fontSize: '1.8rem' }}>₹{pendingEarnings.toLocaleString('en-IN')}</strong>
                   </div>
                 </div>
@@ -3636,7 +3646,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                   </div>
                 ) : (
                   filteredTransactions.map((tx) => {
-                    const isPending = tx.category === 'pending';
+                    const isPending = tx.category === 'pending' || tx.status === 'Payment Due';
                     const isPoints = tx.category === 'points';
                     const isDuty = tx.category === 'duty';
                     const isReferral = tx.category === 'referral';
@@ -3720,7 +3730,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                             color: isPending ? '#92400E' : (isPoints ? '#6B21A8' : '#047857'),
                             border: `1px solid ${isPending ? '#FDE68A' : (isPoints ? '#E9D5FF' : '#A7F3D0')}`
                           }}>
-                            {isSettlement ? (isDeduction ? 'Deducted' : tx.amount ? 'Added' : 'Settings updated') : tx.status === 'Pending Approval' ? '⏳ Pending Approval' : (isPoints ? '⭐ 50 Pts Credited' : '✓ Credited')}
+                            {isSettlement ? (isDeduction ? 'Deducted' : tx.amount ? 'Added' : 'Settings updated') : tx.status === 'Pending Approval' ? '⏳ Waiting for approval' : tx.status === 'Payment Due' ? '💰 Payment due' : (isPoints ? '⭐ 50 Pts Credited' : '✓ Credited')}
                           </span>
                         </div>
                       </div>

@@ -493,10 +493,6 @@ function calculateMetricsFromUniqueRecords(
     return Math.round(fee * 0.10);
   };
   const calculatedReferralEarnings = completedReferredVisits.reduce((sum, visit) => sum + referralShare(visit), 0);
-  const pendingReferralEarnings = referredVisits
-    .filter(isPendingNurseApproval)
-    .reduce((sum, visit) => sum + referralShare(visit), 0);
-
   // Converted Patient Leads (Completed service booking or marked Converted)
   const myConvertedPatientLeads = myPatientLeads.filter((l) => {
     if (l.status === 'Rejected' || Boolean(l.rejectionReason)) return false;
@@ -569,7 +565,10 @@ function calculateMetricsFromUniqueRecords(
     ? calculatedReferralEarnings
     : (nurse.referralEarningsRupees || 0);
   const finalTotalMoney = completedVisitsEarnings + finalReferralEarnings;
-  const automaticPendingEarnings = pendingApprovalVisitsEarnings + pendingReferralEarnings;
+  // Completed booking/referral earnings are owed until an admin records an actual payment.
+  const automaticReceivedEarnings = Math.max(0, Number(nurse.earningsPaid) || 0);
+  const receivedEarnings = nurse.receivedEarningsOverride ?? automaticReceivedEarnings;
+  const automaticPendingEarnings = Math.max(0, finalTotalMoney - receivedEarnings);
 
   return {
     myVisits,
@@ -597,7 +596,7 @@ function calculateMetricsFromUniqueRecords(
     nurseConvertedCount,
     referralEarnings: finalReferralEarnings,
     totalMoney: finalTotalMoney,
-    receivedEarnings: nurse.receivedEarningsOverride ?? finalTotalMoney,
+    receivedEarnings,
     pendingEarnings: nurse.pendingEarningsOverride ?? automaticPendingEarnings,
     automaticPendingEarnings,
     totalPoints,

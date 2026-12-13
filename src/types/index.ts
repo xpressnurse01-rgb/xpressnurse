@@ -108,6 +108,7 @@ export interface NurseEarningsHistoryEntry {
 export interface NurseEarningsChange {
   received: number | null;
   pending: number | null;
+  isPayout?: boolean;
   previousReceived: number | null;
   previousPending: number | null;
   automaticReceived: number;

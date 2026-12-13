@@ -10926,8 +10926,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <NurseEarningsModal
           key={earningsNurse.id}
           nurse={earningsNurse}
-          automaticReceived={earningsMetrics.totalMoney}
-          automaticPending={earningsMetrics.automaticPendingEarnings}
+          automaticReceived={Math.max(0, Number(earningsNurse.earningsPaid) || 0)}
+          automaticPending={Math.max(0, earningsMetrics.totalMoney - Math.max(0, Number(earningsNurse.earningsPaid) || 0))}
           onSave={async (id, change) => {
             await onSaveNurseEarnings(id, change);
             if (editingNurse?.id === id) {
