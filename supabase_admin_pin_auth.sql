@@ -14,6 +14,35 @@ GRANT USAGE ON SCHEMA private TO service_role;
 REVOKE ALL ON TABLE private.admin_pin_login_attempts FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE private.admin_pin_login_attempts TO service_role;
 
+-- Keep the admin PIN out of anonymous table reads. Staff PIN lookup remains available
+-- for the existing nurse and doctor login path; admin verification happens in the Edge Function.
+ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow public read on app_users" ON public.app_users;
+DROP POLICY IF EXISTS "Allow public insert on app_users" ON public.app_users;
+DROP POLICY IF EXISTS "Allow public update on app_users" ON public.app_users;
+DROP POLICY IF EXISTS "Allow public delete on app_users" ON public.app_users;
+DROP POLICY IF EXISTS "Allow all on app_users" ON public.app_users;
+DROP POLICY IF EXISTS "Staff auth query" ON public.app_users;
+DROP POLICY IF EXISTS "app_users_staff_or_admin_read" ON public.app_users;
+DROP POLICY IF EXISTS "app_users_public_staff_registration" ON public.app_users;
+DROP POLICY IF EXISTS "app_users_admin_manage" ON public.app_users;
+
+GRANT SELECT, INSERT ON TABLE public.app_users TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.app_users TO authenticated;
+
+CREATE POLICY "app_users_staff_or_admin_read" ON public.app_users
+  FOR SELECT TO anon, authenticated
+  USING (role <> 'admin' OR auth.jwt() -> 'app_metadata' ->> 'role' = 'admin');
+
+CREATE POLICY "app_users_public_staff_registration" ON public.app_users
+  FOR INSERT TO anon, authenticated
+  WITH CHECK (role IN ('nurse', 'doctor', 'patient'));
+
+CREATE POLICY "app_users_admin_manage" ON public.app_users
+  FOR ALL TO authenticated
+  USING (auth.jwt() -> 'app_metadata' ->> 'role' = 'admin')
+  WITH CHECK (auth.jwt() -> 'app_metadata' ->> 'role' = 'admin');
+
 CREATE OR REPLACE FUNCTION public.admin_pin_login_rate_limit(p_email text, p_action text)
 RETURNS TABLE(is_locked boolean, retry_after_seconds integer)
 LANGUAGE plpgsql

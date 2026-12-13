@@ -8674,7 +8674,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </h4>
               </div>
               <p style={{ fontSize: '0.84rem', color: '#CBD5E1', lineHeight: 1.5, margin: 0 }}>
-                Administrators sign in with a Supabase admin email and password. Nurses, doctors, and patients can sign in with their registered identifier and PIN.
+                Administrators sign in with their registered email and PIN. Nurses, doctors, and patients can sign in with their registered identifier and PIN.
               </p>
             </div>
 
