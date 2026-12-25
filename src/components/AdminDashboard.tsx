@@ -319,9 +319,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     phone10: string;
     pin: string;
     loginId: string;
+    customChatText?: string;
   } | null>(null);
 
-  const openNurseWhatsAppMenu = (n: NurseProfile) => {
+  const openNurseWhatsAppMenu = (n: NurseProfile, customChatText?: string) => {
     const digits = (n.phone || '').replace(/\D/g, '');
     const phone10 = digits.length >= 10 ? digits.slice(-10) : digits;
     if (!phone10 || phone10.length < 10) {
@@ -354,7 +355,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       nurse: n,
       phone10,
       pin: resolvedPin,
-      loginId
+      loginId,
+      customChatText
     });
   };
 
@@ -4477,15 +4479,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         >
                                           <Phone size={12} />
                                         </a>
-                                        <a
-                                          href={`https://wa.me/91${phoneNum.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hello ${b.assignedNurseName}, regarding booking #${b.id} for patient ${b.patientName} (${b.serviceTitle} at ${b.area}):`)}`}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          style={{ color: '#16A34A', display: 'inline-flex', alignItems: 'center' }}
-                                          title={`WhatsApp chat with ${b.assignedNurseName} (${phoneNum})`}
+                                        <button
+                                          type="button"
+                                          onClick={() => assignedNurse && openNurseWhatsAppMenu(
+                                            assignedNurse,
+                                            `Hello ${b.assignedNurseName}, regarding booking #${b.id} for patient ${b.patientName} (${b.serviceTitle} at ${b.area}):`
+                                          )}
+                                          style={{ color: '#16A34A', display: 'inline-flex', alignItems: 'center', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+                                          title={`WhatsApp options for ${b.assignedNurseName} (${phoneNum})`}
                                         >
                                           <MessageCircle size={13} fill="#16A34A" />
-                                        </a>
+                                        </button>
                                       </>
                                     )}
                                   </div>
@@ -14098,7 +14102,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   <div
                                     className="modal-box"
                                     onClick={(e) => e.stopPropagation()}
-                                    style={{ maxWidth: 440, borderRadius: 20, pointerEvents: 'auto' }}
+                                    style={{ maxWidth: 440, borderRadius: 20, pointerEvents: 'auto', maxHeight: '90dvh', overflowY: 'auto' }}
                                   >
                                     <div className="modal-header" style={{ padding: '1.15rem 1.4rem', background: '#FAFAFA', borderBottom: '1px solid var(--neutral-200)' }}>
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
@@ -14126,7 +14130,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <div className="modal-body" style={{ padding: '1.25rem 1.4rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
                                       {/* Option 1: Normal Chat */}
                                       <a
-                                        href={`https://wa.me/91${whatsAppNurseMenuTarget.phone10}?text=${encodeURIComponent(`Hello ${whatsAppNurseMenuTarget.nurse.name}, contacting you from XpressNurse Admin Dispatch.`)}`}
+                                        href={`https://wa.me/91${whatsAppNurseMenuTarget.phone10}?text=${encodeURIComponent(
+                                          whatsAppNurseMenuTarget.customChatText || `Hello ${whatsAppNurseMenuTarget.nurse.name}, contacting you from XpressNurse Admin Dispatch.`
+                                        )}`}
                                         target="_blank"
                                         rel="noreferrer"
                                         onClick={() => setWhatsAppNurseMenuTarget(null)}
@@ -14190,10 +14196,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               fontSize: '0.8rem',
                                               color: '#0F172A',
                                               display: 'flex',
+                                              flexWrap: 'wrap',
+                                              gap: '0.4rem',
                                               justifyContent: 'space-between',
                                               alignItems: 'center'
                                             }}>
-                                              <span>Login ID: <strong>{whatsAppNurseMenuTarget.loginId}</strong></span>
+                                              <span style={{ wordBreak: 'break-word' }}>Login ID: <strong>{whatsAppNurseMenuTarget.loginId}</strong></span>
                                               <span>PIN: <strong style={{ fontFamily: 'monospace', fontSize: '0.9rem', color: '#0284C7' }}>{whatsAppNurseMenuTarget.pin}</strong></span>
                                             </div>
                                             <a
