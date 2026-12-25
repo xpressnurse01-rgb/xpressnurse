@@ -314,6 +314,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return 'edit';
   });
   const [isSendingInvoiceWhatsApp, setIsSendingInvoiceWhatsApp] = useState(false);
+  const [whatsAppNurseMenuTarget, setWhatsAppNurseMenuTarget] = useState<{
+    nurse: NurseProfile;
+    phone10: string;
+    pin: string;
+    loginId: string;
+  } | null>(null);
+
+  const openNurseWhatsAppMenu = (n: NurseProfile) => {
+    const digits = (n.phone || '').replace(/\D/g, '');
+    const phone10 = digits.length >= 10 ? digits.slice(-10) : digits;
+    if (!phone10 || phone10.length < 10) {
+      showToast(`No valid 10-digit phone number found for ${n.name}.`, 'error');
+      return;
+    }
+    const matchedUser = appUsers.find((u) => {
+      const uPhoneDigits = (u.phone || '').replace(/\D/g, '');
+      const uLast10 = uPhoneDigits.length >= 10 ? uPhoneDigits.slice(-10) : uPhoneDigits;
+      const uNameDigits = (u.name || '').replace(/\D/g, '');
+      return (
+        u.id === n.id ||
+        (phone10 && uLast10 && phone10 === uLast10) ||
+        (digits && uPhoneDigits && (digits === uPhoneDigits || digits.endsWith(uPhoneDigits) || uPhoneDigits.endsWith(digits))) ||
+        (phone10 && uNameDigits && uNameDigits === phone10) ||
+        (u.email && n.email && u.email.toLowerCase().trim() === n.email.toLowerCase().trim()) ||
+        (u.identifier && n.email && u.identifier.toLowerCase().trim() === n.email.toLowerCase().trim()) ||
+        (u.identifier && phone10 && u.identifier.includes(phone10)) ||
+        (u.name && n.name && u.name.toLowerCase().trim() === n.name.toLowerCase().trim())
+      );
+    });
+    const resolvedPin = (n.pin && n.pin !== '••••' && n.pin.trim() !== '')
+      ? n.pin.trim()
+      : ((matchedUser?.pin && matchedUser.pin !== '••••' && matchedUser.pin.trim() !== '')
+        ? matchedUser.pin.trim()
+        : '');
+    const loginId = matchedUser?.phone || n.phone || matchedUser?.identifier || n.email || n.id;
+
+    setWhatsAppNurseMenuTarget({
+      nurse: n,
+      phone10,
+      pin: resolvedPin,
+      loginId
+    });
+  };
 
   // Persist custom invoice draft across accidental back/navigation so entered fields are never lost
   useEffect(() => {
@@ -5100,10 +5143,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       <span style={{ fontWeight: 600 }}>{n.phone}</span>
                                       {nursePhoneDigits && (
                                         <>
-                                          <a
-                                            href={`https://wa.me/91${nursePhoneDigits.slice(-10)}?text=${encodeURIComponent(`Hello ${n.name}, contacting you from XpressNurse Admin Dispatch.`)}`}
-                                            target="_blank"
-                                            rel="noreferrer"
+                                          <button
+                                            type="button"
+                                            onClick={() => openNurseWhatsAppMenu(n)}
                                             style={{
                                               display: 'inline-flex',
                                               alignItems: 'center',
@@ -5113,15 +5155,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               borderRadius: '50%',
                                               background: '#25D366',
                                               color: '#FFFFFF',
-                                              textDecoration: 'none',
+                                              border: 'none',
+                                              cursor: 'pointer',
+                                              padding: 0,
                                               boxShadow: '0 1px 3px rgba(37, 211, 102, 0.4)',
                                               flexShrink: 0
                                             }}
-                                            title={`Chat with ${n.name} on WhatsApp (+91 ${nursePhoneDigits.slice(-10)})`}
-                                            aria-label={`WhatsApp chat with ${n.name}`}
+                                            title={`WhatsApp options for ${n.name} (+91 ${nursePhoneDigits.slice(-10)})`}
+                                            aria-label={`WhatsApp options for ${n.name}`}
                                           >
                                             <MessageCircle size={12} fill="#FFFFFF" />
-                                          </a>
+                                          </button>
                                           <a
                                             href={`tel:${n.phone}`}
                                             style={{
@@ -9776,10 +9820,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <div style={{ fontWeight: 800, color: 'var(--primary-navy-950)', fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                               <span>{n.name}</span>
                               {n.phone && (
-                                <a
-                                  href={`https://wa.me/91${n.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hello ${n.name}, contacting you from XpressNurse Admin Dispatch.`)}`}
-                                  target="_blank"
-                                  rel="noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openNurseWhatsAppMenu(n);
+                                  }}
                                   style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -9789,12 +9835,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     borderRadius: '50%',
                                     background: '#25D366',
                                     color: '#FFFFFF',
-                                    textDecoration: 'none'
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    padding: 0
                                   }}
-                                  title={`Chat with ${n.name} on WhatsApp (+91 ${n.phone.replace(/\D/g, '').slice(-10)})`}
+                                  title={`WhatsApp options for ${n.name} (+91 ${n.phone.replace(/\D/g, '').slice(-10)})`}
                                 >
                                   <MessageCircle size={12} fill="#FFFFFF" />
-                                </a>
+                                </button>
                               )}
                               {n.certificateVerified ? (
                                 <span className="status-pill success" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>✓ Verified RN</span>
@@ -14033,6 +14081,151 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       >
                                         Close
                                       </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              )
+                            }
+
+                            {/* NURSE WHATSAPP ACTION MODAL (Chat or Share Login Pass/PIN) */}
+                            {
+                              whatsAppNurseMenuTarget && (
+                                <div
+                                  className="modal-overlay"
+                                  onClick={() => setWhatsAppNurseMenuTarget(null)}
+                                  style={{ zIndex: 1000000, pointerEvents: 'auto' }}
+                                >
+                                  <div
+                                    className="modal-box"
+                                    onClick={(e) => e.stopPropagation()}
+                                    style={{ maxWidth: 440, borderRadius: 20, pointerEvents: 'auto' }}
+                                  >
+                                    <div className="modal-header" style={{ padding: '1.15rem 1.4rem', background: '#FAFAFA', borderBottom: '1px solid var(--neutral-200)' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                                        <div style={{ width: 38, height: 38, borderRadius: '50%', background: '#25D366', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                          <MessageCircle size={20} fill="#FFFFFF" />
+                                        </div>
+                                        <div>
+                                          <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--primary-navy-950)', margin: 0 }}>
+                                            WhatsApp — {whatsAppNurseMenuTarget.nurse.name}
+                                          </h3>
+                                          <div style={{ fontSize: '0.76rem', color: 'var(--neutral-500)', fontWeight: 600 }}>
+                                            +91 {whatsAppNurseMenuTarget.phone10}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        className="modal-close-btn"
+                                        onClick={() => setWhatsAppNurseMenuTarget(null)}
+                                      >
+                                        <X size={18} />
+                                      </button>
+                                    </div>
+
+                                    <div className="modal-body" style={{ padding: '1.25rem 1.4rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                                      {/* Option 1: Normal Chat */}
+                                      <a
+                                        href={`https://wa.me/91${whatsAppNurseMenuTarget.phone10}?text=${encodeURIComponent(`Hello ${whatsAppNurseMenuTarget.nurse.name}, contacting you from XpressNurse Admin Dispatch.`)}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        onClick={() => setWhatsAppNurseMenuTarget(null)}
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          gap: '0.85rem',
+                                          padding: '0.9rem 1rem',
+                                          borderRadius: 12,
+                                          border: '1.5px solid #BBF7D0',
+                                          background: '#F0FDF4',
+                                          textDecoration: 'none',
+                                          color: '#0F172A'
+                                        }}
+                                      >
+                                        <div style={{ width: 36, height: 36, borderRadius: 10, background: '#25D366', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                          <MessageCircle size={18} />
+                                        </div>
+                                        <div style={{ flex: 1 }}>
+                                          <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#14532D' }}>
+                                            Chat on WhatsApp
+                                          </div>
+                                          <div style={{ fontSize: '0.76rem', color: '#166534' }}>
+                                            Open regular dispatch chat with {whatsAppNurseMenuTarget.nurse.name}
+                                          </div>
+                                        </div>
+                                        <ArrowRight size={16} style={{ color: '#16A34A' }} />
+                                      </a>
+
+                                      {/* Option 2: Share Login Pass / PIN */}
+                                      <div style={{
+                                        borderRadius: 12,
+                                        border: '1.5px solid #BAE6FD',
+                                        background: '#F0F9FF',
+                                        padding: '0.9rem 1rem',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: '0.65rem'
+                                      }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                          <div style={{ width: 36, height: 36, borderRadius: 10, background: '#0284C7', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                            <KeyRound size={18} />
+                                          </div>
+                                          <div style={{ flex: 1 }}>
+                                            <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#0C4A6E' }}>
+                                              Share Login Pass / PIN on WhatsApp
+                                            </div>
+                                            <div style={{ fontSize: '0.76rem', color: '#0369A1' }}>
+                                              Send portal login ID & PIN directly to their WhatsApp
+                                            </div>
+                                          </div>
+                                        </div>
+
+                                        {whatsAppNurseMenuTarget.pin ? (
+                                          <>
+                                            <div style={{
+                                              background: '#FFFFFF',
+                                              border: '1px solid #BAE6FD',
+                                              borderRadius: 8,
+                                              padding: '0.55rem 0.75rem',
+                                              fontSize: '0.8rem',
+                                              color: '#0F172A',
+                                              display: 'flex',
+                                              justifyContent: 'space-between',
+                                              alignItems: 'center'
+                                            }}>
+                                              <span>Login ID: <strong>{whatsAppNurseMenuTarget.loginId}</strong></span>
+                                              <span>PIN: <strong style={{ fontFamily: 'monospace', fontSize: '0.9rem', color: '#0284C7' }}>{whatsAppNurseMenuTarget.pin}</strong></span>
+                                            </div>
+                                            <a
+                                              href={`https://wa.me/91${whatsAppNurseMenuTarget.phone10}?text=${encodeURIComponent(
+                                                `Hello ${whatsAppNurseMenuTarget.nurse.name},\n\nYour Xpress Nurse Portal login details:\n• Portal: ${typeof window !== 'undefined' ? window.location.origin : 'https://xpressnurse.in'}/login?portal=nurse\n• Login ID: ${whatsAppNurseMenuTarget.loginId}\n• Password / PIN: ${whatsAppNurseMenuTarget.pin}\n\nPlease keep your login PIN confidential.`
+                                              )}`}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              onClick={() => {
+                                                showToast(`Opened WhatsApp to share login PIN with ${whatsAppNurseMenuTarget.nurse.name}.`);
+                                                setWhatsAppNurseMenuTarget(null);
+                                              }}
+                                              className="btn btn-primary btn-sm"
+                                              style={{
+                                                width: '100%',
+                                                justifyContent: 'center',
+                                                gap: '0.4rem',
+                                                fontWeight: 700,
+                                                borderRadius: 10,
+                                                textDecoration: 'none'
+                                              }}
+                                            >
+                                              <KeyRound size={14} />
+                                              <span>Send Pass to {whatsAppNurseMenuTarget.nurse.name} on WhatsApp</span>
+                                            </a>
+                                          </>
+                                        ) : (
+                                          <div style={{ fontSize: '0.78rem', color: '#B45309', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, padding: '0.55rem 0.75rem' }}>
+                                            PIN is not available for this nurse record yet. Please set or view their PIN in System Users / Edit Nurse first.
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
                                   </div>
                                 </div>

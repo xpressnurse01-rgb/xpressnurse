@@ -406,28 +406,29 @@ h4,
 }
 
 .mobile-bottom-bar-clean {
-  background: #fff !important;
-  border-top-color: var(--corporate-border) !important;
-  box-shadow: 0 -3px 14px rgba(23, 43, 69, 0.06) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-top: 1px solid rgba(203, 213, 225, 0.85) !important;
+  box-shadow: 0 -8px 28px rgba(10, 25, 47, 0.1) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
 }
 
 .mobile-bar-whatsapp-btn,
 .mobile-bar-primary-btn {
   min-height: 48px !important;
-  border-radius: 9px !important;
-  box-shadow: none !important;
+  border-radius: 12px !important;
 }
 
 .mobile-bar-whatsapp-btn {
-  background: #f0f6f3 !important;
-  border-color: #d5e8dc !important;
-  color: #187447 !important;
+  background: #ECFDF5 !important;
+  border: 1.5px solid #86EFAC !important;
+  color: #15803D !important;
+  box-shadow: none !important;
 }
 
 .mobile-bar-primary-btn {
-  background: var(--corporate-accent) !important;
+  background: linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%) !important;
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.34) !important;
 }
 
 /* Scroll content remains visible if observers or motion preferences block animation. */
@@ -1541,7 +1542,7 @@ select:focus,
 
   .site-footer,
   .footer-simple {
-    padding-bottom: calc(2.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(5.75rem + env(safe-area-inset-bottom)) !important;
   }
 
   .footer-contact-chip,
@@ -1879,5 +1880,266 @@ select:focus,
   .form-control,
   .login-input {
     font-size: 16px !important;
+  }
+}
+
+/* ============================================================================
+   AESTHETIC FULL-BLEED VIDEO HERO SECTION
+   ============================================================================ */
+.hero-editorial-section.hero-video-section {
+  position: relative;
+  overflow: hidden;
+  background: #071224 !important;
+  padding: clamp(3.5rem, 6.5vw, 5.5rem) 0 clamp(3rem, 5vw, 4.25rem);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.hero-bg-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  z-index: 0;
+  pointer-events: none;
+  filter: saturate(1.08) contrast(1.04);
+  transform: scale(1.02);
+}
+
+.hero-video-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(14, 165, 233, 0.14) 0%, transparent 48%),
+    linear-gradient(110deg, rgba(6, 16, 34, 0.52) 0%, rgba(9, 24, 48, 0.34) 50%, rgba(10, 28, 52, 0.16) 100%);
+}
+
+.hero-video-section .hero-kicker-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.95rem;
+  border-radius: 9999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(125, 211, 252, 0.36);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #BAE6FD;
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.03em;
+  margin-bottom: 1rem;
+  box-shadow: 0 4px 16px rgba(2, 132, 199, 0.18);
+}
+
+.hero-video-section .hero-kicker-text svg {
+  color: #38BDF8 !important;
+}
+
+.hero-video-section .hero-editorial-title {
+  color: #FFFFFF;
+  text-shadow: 0 3px 20px rgba(2, 6, 23, 0.85), 0 1px 4px rgba(2, 6, 23, 0.75);
+}
+
+.hero-video-section .hero-title-gradient {
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  -webkit-text-fill-color: #7DD3FC;
+  color: #7DD3FC;
+  text-shadow: 0 3px 22px rgba(2, 6, 23, 0.9), 0 0 18px rgba(56, 189, 248, 0.45);
+}
+
+.hero-video-section .hero-editorial-lead {
+  color: #F8FAFC;
+  text-shadow: 0 2px 16px rgba(2, 6, 23, 0.88), 0 1px 3px rgba(2, 6, 23, 0.75);
+}
+
+.hero-video-section .hero-content-col {
+  position: relative;
+}
+
+.hero-video-section .hero-kicker-text {
+  background: rgba(7, 18, 36, 0.58);
+  border-color: rgba(125, 211, 252, 0.5);
+  color: #E0F2FE;
+  text-shadow: 0 1px 6px rgba(2, 6, 23, 0.7);
+}
+
+.hero-video-section .helpline-label,
+.hero-video-section .hero-helpline-row {
+  color: #F1F5F9;
+  text-shadow: 0 2px 10px rgba(2, 6, 23, 0.85);
+}
+
+.hero-video-section .helpline-link {
+  color: #7DD3FC;
+  text-shadow: 0 2px 10px rgba(2, 6, 23, 0.85);
+}
+
+.hero-video-section .hero-editorial-lead strong {
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.hero-video-section .hero-primary-pill-btn {
+  background: linear-gradient(135deg, #0284C7 0%, #0EA5E9 55%, #0D9488 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  box-shadow: 0 10px 28px -6px rgba(14, 165, 233, 0.55);
+}
+
+.hero-video-section .hero-primary-pill-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px -6px rgba(14, 165, 233, 0.7);
+}
+
+.hero-video-section .hero-secondary-pill-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.hero-video-section .hero-secondary-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.45);
+  transform: translateY(-2px);
+}
+
+.hero-video-section .hero-helpline-row {
+  color: rgba(203, 213, 225, 0.9);
+}
+
+.hero-video-section .helpline-label {
+  color: rgba(203, 213, 225, 0.88);
+}
+
+.hero-video-section .helpline-link {
+  color: #7DD3FC;
+  font-weight: 800;
+}
+
+.hero-video-section .helpline-link:hover {
+  color: #BAE6FD;
+}
+
+.hero-video-section .hero-trust-bar {
+  background: rgba(15, 23, 42, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.25);
+}
+
+.hero-video-section .trust-bar-icon {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38BDF8;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.hero-video-section .trust-bar-text strong {
+  color: #FFFFFF;
+}
+
+.hero-video-section .trust-bar-text span {
+  color: rgba(203, 213, 225, 0.85);
+}
+
+.hero-video-section .trust-bar-divider {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.hero-video-section .hero-image-stage,
+.hero-video-section .hero-slideshow-container {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 26px 60px -14px rgba(2, 6, 23, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: rgba(15, 23, 42, 0.45);
+}
+
+@media (min-width: 1041px) {
+  .hero-editorial-section.hero-video-section {
+    min-height: clamp(560px, 78vh, 740px);
+    display: flex;
+    align-items: center;
+    padding: clamp(3rem, 5vw, 4.5rem) 0;
+  }
+
+  .hero-video-section .hero-editorial-grid {
+    align-items: center;
+  }
+
+  .hero-video-section .hero-image-stage {
+    max-height: 490px;
+    width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .hero-editorial-section.hero-video-section {
+    padding: 1.5rem 0 2.25rem !important;
+  }
+
+  .hero-video-overlay {
+    background:
+      radial-gradient(circle at 50% 15%, rgba(14, 165, 233, 0.14) 0%, transparent 55%),
+      linear-gradient(180deg, rgba(6, 16, 34, 0.46) 0%, rgba(9, 24, 48, 0.34) 55%, rgba(10, 28, 52, 0.42) 100%);
+  }
+
+  .hero-video-section .hero-kicker-text {
+    font-size: 0.74rem;
+    padding: 0.34rem 0.75rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .hero-video-section .hero-editorial-title {
+    font-size: clamp(1.75rem, 7.4vw, 2.25rem);
+    line-height: 1.12;
+  }
+
+  .hero-video-section .hero-editorial-lead {
+    font-size: 0.9rem;
+    line-height: 1.58;
+    margin-bottom: 1.1rem;
+  }
+
+  .hero-video-section .hero-editorial-actions {
+    gap: 0.6rem;
+  }
+
+  .hero-video-section .hero-primary-pill-btn,
+  .hero-video-section .hero-secondary-pill-btn {
+    min-height: 46px;
+    font-size: 0.9rem;
+  }
+
+  .hero-video-section .hero-helpline-row {
+    font-size: 0.78rem;
+    margin-bottom: 1rem;
+  }
+
+  .hero-video-section .hero-trust-bar {
+    padding: 0.85rem 0.95rem;
+    gap: 0.7rem;
+    margin-top: 1rem;
+    border-radius: 14px;
+  }
+
+  .hero-video-section .trust-bar-divider {
+    display: none;
+  }
+
+  .hero-video-section .hero-image-stage {
+    aspect-ratio: 16 / 10;
+    max-height: 240px;
+    border-radius: 16px;
+  }
+
+  .hero-video-section .hero-slideshow-caption {
+    padding: 1.8rem 0.95rem 0.85rem;
   }
 }

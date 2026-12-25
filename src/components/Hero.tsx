@@ -101,8 +101,20 @@ const HERO_SLIDES: HeroSlide[] = [
 export const Hero: React.FC<HeroProps> = ({ onOpenBooking }) => {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [isMobileView, setIsMobileView] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
   const slideCount = HERO_SLIDES.length;
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const updateMatch = () => setIsMobileView(mq.matches);
+    updateMatch();
+    mq.addEventListener('change', updateMatch);
+    return () => mq.removeEventListener('change', updateMatch);
+  }, []);
 
   useEffect(() => {
     if (isPaused) return;
@@ -126,11 +138,32 @@ export const Hero: React.FC<HeroProps> = ({ onOpenBooking }) => {
   };
 
   return (
-    <section className="hero-editorial-section" id="home">
+    <section className="hero-editorial-section hero-video-section" id="home">
+      {/* Full-Bleed Aesthetic Background Video (Desktop vs Mobile) */}
+      <video
+        key={isMobileView ? 'mobile-hero-video' : 'desktop-hero-video'}
+        className="hero-bg-video"
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="auto"
+        poster="/images/hero_home_nursing.jpg"
+        aria-hidden="true"
+      >
+        <source
+          src={isMobileView ? '/videos/hero-background-mobile.mp4' : '/videos/hero-background.mp4'}
+          type="video/mp4"
+        />
+      </video>
+
+      {/* Cinematic Frosted Gradient Overlay for Contrast & Depth */}
+      <div className="hero-video-overlay" aria-hidden="true" />
+
       {/* Background Ambient Glow */}
       <div className="hero-ambient-glow" />
 
-      <div className="container">
+      <div className="container" style={{ position: 'relative', zIndex: 2 }}>
         <div className="hero-editorial-grid">
           {/* Left Column: Editorial Content */}
           <div className="hero-content-col">
