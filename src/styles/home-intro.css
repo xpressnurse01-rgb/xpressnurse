@@ -1,0 +1,138 @@
+.home-intro {
+  position: relative;
+  isolation: isolate;
+  background: #fffaf5;
+  color: #102947;
+}
+.visit-photo {
+  position: absolute;
+  inset: 0 0 0 39%;
+  z-index: -1;
+  mask-image: linear-gradient(to right, transparent, black 34%);
+}
+.visit-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 35%;
+}
+.home-intro .container { position: relative; }
+.visit-copy { padding: clamp(56px, 6vw, 100px) 0; width: 49%; }
+.visit-area, .visit-actions, .visit-actions > *, .visit-call, .visit-call a, .visit-trust {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.visit-area { font-size: 15px; font-weight: 600; }
+.visit-area::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #07865c;
+  box-shadow: 0 0 0 5px #07865c18;
+  margin: 0 4px;
+}
+.home-intro h1 {
+  margin: 24px 0 20px;
+  font-size: clamp(46px, 5.2vw, 76px);
+  line-height: 1.09;
+  letter-spacing: -.055em;
+  color: inherit;
+  font-weight: 800;
+}
+.home-intro h1 span { color: #cc2243; }
+.visit-copy p { max-width: 465px; width: 92%; color: #435367; font-size: clamp(17px,1.32vw,19px); line-height: 1.65; margin: 0; }
+.visit-actions { margin: 32px 0 20px; gap: 14px; }
+.visit-actions > * {
+  justify-content: center;
+  border-radius: 14px;
+  padding: 0 23px;
+  min-height: 56px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .18s;
+}
+.visit-actions button { background: #cd1e40; color: white; border: none; box-shadow: 0 8px 20px #b9153329; }
+.visit-actions button:hover { background: #ad1230; }
+.visit-actions a { background: white; color: #08674e; border: 1px solid #84b5a6; }
+.visit-actions a:hover { background: #e8f8ef; }
+.visit-call { color: #536073; font-size: 15px; }
+.visit-call a { color: #102947; font-weight: 700; gap: 6px; }
+.visit-call a:hover { text-decoration: underline; }
+.visit-trust {
+  position: absolute;
+  bottom: 6%;
+  right: 0;
+  background: #fffffff5;
+  padding: 13px 18px;
+  border-radius: 14px;
+  box-shadow: 0 5px 24px #10294722;
+  font-size: 14px;
+  font-weight: 700;
+}
+.visit-trust svg { color: #07865c; }
+@media (max-width: 1000px) {
+  .visit-actions > * { padding: 0 14px; font-size: 14px; }
+  .visit-actions { gap: 8px; }
+}
+@media (max-width: 800px) {
+  .home-intro { --photo-height: min(74vw, 390px); }
+  .visit-photo { inset: auto 0 0; height: var(--photo-height); mask-image: linear-gradient(transparent, black 18%); }
+  .visit-copy { width: 100%; text-align: center; padding: 32px 0 var(--photo-height); }
+  .visit-area, .visit-actions, .visit-call { justify-content: center; font-size: 13px; }
+  .home-intro h1 { font-size: clamp(35px, 11vw, 58px); margin: 16px 0 12px; }
+  .visit-copy p { font-size: 16px; line-height: 1.5; width: 100%; margin: auto; }
+  .visit-actions { margin: 22px 0 14px; }
+  .visit-actions > * { padding: 0 12px; min-height: 50px; gap: 6px; }
+  .visit-trust { right: 50%; transform: translateX(50%); white-space: nowrap; bottom: 16px; font-size: 12px; padding: 8px 12px; }
+  .visit-trust svg { width: 21px; }
+}
+@media (max-width: 370px) {
+  .visit-actions > * { font-size: 13px; padding: 0 9px; }
+  .visit-actions button svg { display: none; }
+}
+.visit-photo img {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity .7s ease;
+}
+.visit-photo img[aria-hidden="false"] { opacity: 1; }
+.visit-trust { top: 5%; bottom: auto; }
+.visit-slider {
+  position: absolute;
+  bottom: 5%;
+  right: 0;
+  display: flex;
+  align-items: center;
+  border-radius: 24px;
+  background: #0a2039ed;
+  color: white;
+  padding: 2px;
+}
+.visit-slider span { font-size: 14px; font-weight: 600; text-align: center; min-width: 230px; }
+.visit-slider button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 42px;
+  height: 42px;
+  color: white;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.visit-slider button:hover { background: #ffffff30; }
+@media (max-width: 800px) {
+  .visit-trust { position: static; transform: none; justify-content: center; background: transparent; box-shadow: none; }
+  .visit-copy { padding-bottom: 2px; }
+  .home-intro .container { padding-bottom: var(--photo-height); }
+  .visit-slider { bottom: 18px; width: min(100%, 345px); right: 50%; transform: translateX(50%); }
+  .visit-slider span { flex: 1; min-width: 0; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .visit-photo img { transition: none; }
+}
