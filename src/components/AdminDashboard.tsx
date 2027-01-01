@@ -3843,7 +3843,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <tbody>
                   {pendingBookings.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: 'var(--neutral-500)' }}>
+                      <td className="assignment-empty" colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: 'var(--neutral-500)' }}>
                         ✓ All active bookings have been routed and assigned to local nurses!
                       </td>
                     </tr>

@@ -75,3 +75,20 @@
   .area-copy .care-kicker { font-size:13px; }
   .area-copy .care-kicker::before { display:none; }
 }
+
+@media (max-width: 950px) {
+  .area-copy h1 em { display:block; margin-top:.12em; }
+  .area-copy h1, .area-directory h3, .area-faq button { overflow-wrap:anywhere; }
+  .area-copy > p { max-width:52ch; margin-inline:auto; text-wrap:pretty; }
+  .area-page .visit-frame img { object-fit:cover; }
+  .area-page .visit-photo { min-width:0; }
+  .area-faq button svg { flex-shrink:0; }
+}
+@media (max-width: 380px) {
+  .area-price { row-gap:2px; }
+  .area-price strong { font-size:18px; }
+  .area-copy .visit-actions { gap:7px; }
+  .area-copy .visit-actions > * { padding-inline:9px; }
+  .area-trail { padding-block:8px; }
+  .area-intro .area-grid { padding-top:6px; }
+}

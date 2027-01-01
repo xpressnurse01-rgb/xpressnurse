@@ -49,7 +49,7 @@ main:has(.xn-portal),.xn-portal:is(.login-page-wrap,.nurse-dashboard,.partner-wo
 /* Login and applications */
 .xn-portal.login-page-wrap { padding:24px 0 52px; }
 .xn-portal.login-page-wrap>.container { width:min(94%,1040px); max-width:1040px !important; padding:0 !important; }
-.xn-portal.login-page-wrap>.container>.btn { margin:0 0 14px !important; background:transparent; border:none; box-shadow:none; color:var(--xn-blue); }
+.xn-portal.login-page-wrap>.container>.btn { display:none !important; } /* Home is already in the portal header. */
 .login-layout { display:grid; grid-template-columns:.9fr 1fr; background:white; border:var(--portal-border); box-shadow:0 24px 65px #062a6b14; border-radius:28px; padding:10px; }
 .login-art { position:relative; background:var(--portal-banner); border-radius:20px; overflow:hidden; isolation:isolate; }
 .login-art img { position:absolute; width:100%; height:65%; object-fit:cover; object-position:center; border-radius:0 0 46% 0; }
@@ -134,4 +134,12 @@ main:has(.xn-portal),.xn-portal:is(.login-page-wrap,.nurse-dashboard,.partner-wo
   .nurse-dashboard .nurse-home-actions-grid { grid-template-columns:minmax(0,1fr) !important; }
   .nurse-dashboard .nurse-top-stats { grid-template-columns:minmax(0,1fr) !important; }
   .nurse-dashboard .nurse-top-stat-box { width:100%; min-width:0; }
+}
+
+@media (max-width:768px) {
+  .admin-workspace table:has(.assignment-empty) { min-width:0 !important; width:100%; table-layout:fixed; }
+  .admin-workspace table:has(.assignment-empty) thead { display:none; }
+  .admin-workspace .assignment-empty { white-space:normal !important; padding:20px !important; color:#455977 !important; }
+  .admin-workspace .panel-header-buttons button:last-child:nth-child(odd),
+  .nurse-dashboard .nurse-nav-tab-btn:last-child:nth-child(odd) { grid-column:1/-1; }
 }

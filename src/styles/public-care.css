@@ -349,3 +349,9 @@ main #testimonials .testimonial-quote-text { font-family:Georgia,serif !importan
 main .section-spacing .section-badge, .care-kicker { color:var(--xn-blue) !important; }
 .care-kicker::before { background:var(--xn-red); }
 main #testimonials .author-avatar-badge { background:var(--xn-light) !important; color:var(--xn-blue) !important; }
+
+@media (min-width:1024px) {
+  #about .about-narrative-card { display:flex; flex-direction:column; justify-content:center; padding:clamp(28px,3vw,52px); }
+  #about .about-features-list { grid-template-columns:1fr; gap:22px; }
+  #about .about-actions-row { flex-wrap:wrap; }
+}
