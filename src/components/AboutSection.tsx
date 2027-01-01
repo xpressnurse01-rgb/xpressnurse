@@ -38,16 +38,10 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onOpenBooking }) => 
           {/* Left Column: Mission & Care Model */}
           <div className="about-narrative-card reveal-on-scroll">
             <div className="about-eyebrow">Our Patient-Focused Care Model</div>
-            <h3 className="about-heading">
-              Professional Medical &amp; Nursing Services Delivered with Dignity and Safety.
-            </h3>
+            <h3 className="about-heading">Nursing care where you feel at home</h3>
             
             <p className="about-paragraph">
-              Navigating hospital visits for routine clinical procedures — like IV saline infusions, post-operative wound dressings, or catheter replacements — can be exhausting and stressful for recovering patients and elderly family members.
-            </p>
-
-            <p className="about-paragraph">
-              Xpress Nurse was founded to bridge hospital discharge with safe, dependable home recovery. We mobilize qualified, verified registered nurses directly to your doorstep across Hyderabad, equipped with single-use sterile consumables and strict hospital-grade aseptic hygiene protocols.
+              If travelling to a hospital is difficult, our nurses can visit you at home in Hyderabad for injections, IV infusions, dressing changes and follow-up care.
             </p>
 
             {/* 4 Feature Highlights */}
@@ -64,7 +58,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onOpenBooking }) => 
                 <CheckCircle2 size={18} className="about-check-icon" />
                 <div>
                   <strong>Area-Based Order Routing</strong>
-                  <span>Incoming bookings are routed promptly to the nearest verified nurse in your Hyderabad locality.</span>
+                  <span>We find an available nurse near you.</span>
                 </div>
               </div>
 
@@ -72,7 +66,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onOpenBooking }) => 
                 <CheckCircle2 size={18} className="about-check-icon" />
                 <div>
                   <strong>Doctor Consultation Integration</strong>
-                  <span>Seamless digital tele-consultation with verified doctors when a medical prescription is needed.</span>
+                  <span>Speak to a doctor online if you need a prescription.</span>
                 </div>
               </div>
 
@@ -136,7 +130,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onOpenBooking }) => 
                 gap: 8
               }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22C55E', display: 'inline-block' }}></span>
-                Verified Xpress Nurse Registered Staff in Official Branded Scrubs
+                Our nursing and medical team
               </div>
             </div>
 
@@ -145,7 +139,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onOpenBooking }) => 
                 <ShieldCheck size={42} aria-hidden="true" />
                 <div>
                   <h3 id="clinical-title">Clinical Standards &amp; Safety</h3>
-                  <p>Hospital Asepsis at Home</p>
+                  <p>Infection prevention at home</p>
                 </div>
               </div>
               <ul>

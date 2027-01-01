@@ -720,7 +720,7 @@ export const App: React.FC = () => {
 
   // Modal States
   const [isBookingOpen, setIsBookingOpen] = useState(false);
-  const [preSelectedServiceId, setPreSelectedServiceId] = useState<ServiceId>('saline-infusion');
+  const [preSelectedServiceId, setPreSelectedServiceId] = useState<ServiceId>();
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
 
   // Login success handler — set active nurse based on logged-in user
@@ -3240,9 +3240,9 @@ export const App: React.FC = () => {
       </PullToRefresh>
 
       {/* Interactive Booking Modal */}
-      <BookingModal
+      {isBookingOpen && <BookingModal
         isOpen={isBookingOpen}
-        onClose={() => setIsBookingOpen(false)}
+        onClose={() => { setIsBookingOpen(false); setPreSelectedServiceId(undefined); }}
         preSelectedServiceId={preSelectedServiceId}
         services={services}
         coupons={coupons}
@@ -3251,7 +3251,7 @@ export const App: React.FC = () => {
           setPreSelectedServiceId('doctor-consult');
           setIsBookingOpen(true);
         }}
-      />
+      />}
 
       {/* WhatsApp QR Code Modal */}
       <QrCodeModal

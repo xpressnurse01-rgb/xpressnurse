@@ -40,13 +40,13 @@ export const WhyChooseUs: React.FC = () => {
       icon: <Sparkles size={22} />,
       title: 'Available Every Day of the Week',
       subtitle: '24/7 Clinical Support',
-      description: 'Dependable home nursing coverage 7 days a week across Hyderabad, with tele-doctor consultation available whenever medical guidance is needed.'
+      description: 'Book a home visit any day of the week or speak to a doctor online.'
     },
     {
       icon: <HeartHandshake size={22} />,
       title: 'Compassionate & Reliable Care',
       subtitle: 'Gentle Bedside Manner',
-      description: 'Empathetic, respectful bedside interaction designed to keep post-operative recovery, bedridden, and elderly patients calm and supported.'
+      description: 'Our nurses explain each step and take time to answer your questions.'
     }
   ];
 
@@ -61,7 +61,7 @@ export const WhyChooseUs: React.FC = () => {
           </span>
           <h2 className="section-title">Why families choose Xpress Nurse</h2>
           <p className="section-subtitle">
-            Professional medical and nursing services delivered safely at home with hospital-grade clinical diligence.
+            Know who will visit, what they bring and when you pay.
           </p>
         </div>
 

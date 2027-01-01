@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, ArrowRight, MessageCircle, Phone, ShieldCheck } from 'lucide-react';
+import { ArrowRight, MessageCircle, Phone, ShieldCheck } from 'lucide-react';
 import '../styles/home-intro.css';
 
 interface HeroProps {
@@ -50,11 +50,6 @@ export const Hero: React.FC<HeroProps> = ({ onOpenBooking }) => {
           <div className="visit-call">Prefer to call? <a href="tel:+917569657371"><Phone size={16} />+91 75696 57371</a></div>
         </div>
         <div className="visit-trust"><ShieldCheck size={27} /> B.Sc &amp; GNM qualified nurses</div>
-        <div className="visit-slider" role="group" aria-label="Service slideshow">
-          <button aria-label="Previous slide" onClick={() => setIndex((index + slides.length - 1) % slides.length)}><ChevronLeft /></button>
-          <span>{slides[index][1]} &middot; {index + 1}/{slides.length}</span>
-          <button aria-label="Next slide" onClick={() => setIndex((index + 1) % slides.length)}><ChevronRight /></button>
-        </div>
       </div>
     </section>
   );

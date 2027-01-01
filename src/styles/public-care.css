@@ -1,5 +1,5 @@
 .care-catalog {
-  background: linear-gradient(#f5f8fc, #f1f5fa);
+  background: linear-gradient(#f5f8fc, #f9fbfd);
   color: #102947;
   padding: clamp(36px,5vw,76px) 0;
   scroll-margin-top: 110px;
@@ -12,7 +12,7 @@
   font-size:clamp(30px,3.3vw,46px) !important;
   line-height:1.14 !important;
   letter-spacing:-.045em !important;
-  font-weight:800 !important;
+  font-weight:600 !important;
   margin:0;
 }
 .catalog-heading p { margin:10px 0 0; color:#50627a; font-size:16px; }
@@ -38,7 +38,7 @@
 .care-filters button, .care-empty button {
   color:#304560;
   font-size:14px;
-  font-weight:600;
+  font-weight:500;
   background:white;
   border:1px solid #d7e0eb;
   min-height:44px;
@@ -63,22 +63,22 @@
 .care-image { aspect-ratio:1.95; overflow:hidden; border-radius:21px 21px 0 0; }
 .care-image img { width:100%; height:100%; object-fit:cover; object-position:50% 35%; transition:transform .4s; }
 .care-info { padding:20px 22px; flex:1; }
-.care-tag { width:fit-content; gap:5px; padding:5px 10px; background:#e7f7f1; color:#09634d; font-size:12px; line-height:1.35; border-radius:8px; font-weight:700; }
+.care-tag { width:fit-content; gap:5px; padding:5px 10px; background:#e7f7f1; color:#09634d; font-size:12px; line-height:1.35; border-radius:8px; font-weight:500; }
 .care-tag.needs-rx { background:#fff3df; color:#874610; }
-.care-info h3 { font-size:clamp(18px,1.5vw,21px); line-height:1.3; letter-spacing:-.025em; margin:12px 0 7px; color:#102947; font-weight:750; overflow-wrap:anywhere; }
+.care-info h3 { font-size:clamp(18px,1.5vw,21px); line-height:1.3; letter-spacing:-.025em; margin:12px 0 7px; color:#102947; font-weight:500; overflow-wrap:anywhere; }
 .care-info p { font-size:15px; color:#52647c; line-height:1.55; margin:0; }
 .care-rate { margin:0 22px; padding:16px 0 19px; border-top:1px solid #e6ebf1; }
-.care-rate strong { font-size:23px; line-height:1.2; letter-spacing:-.03em; display:block; }
+.care-rate strong { font-size:22px; font-weight:500; line-height:1.2; letter-spacing:-.03em; display:block; }
 .care-quote strong { font-size:16px; letter-spacing:0; }
 .care-rate small { display:block; color:#52647c; font-size:12px; margin-top:3px; }
 .care-rate button {
-  background:#c91e40;
+  background:#bd2345;
   color:white;
   padding:0 17px;
   min-height:46px;
   border-radius:13px;
   font-size:15px;
-  font-weight:700;
+  font-weight:500;
   flex-shrink:0;
 }
 .care-rate button::after { content:""; position:absolute; inset:0; border-radius:22px; }
@@ -117,10 +117,10 @@
 /* Public page sections */
 .site-header .nav-book-pill-btn, .mobile-bottom-bar-clean .mobile-bar-primary-btn,
 .streamlined-booking-modal .booking-cta-btn, #doctor-consult .doctor-main-pill-btn {
-  background:#c91e40 !important; color:white !important; border-radius:14px !important;
+  background:#bd2345 !important; color:white !important; border-radius:14px !important;
   box-shadow:0 5px 14px #ac12321a !important;
 }
-.site-header .nav-text-link { font-weight:600; }
+.site-header .nav-text-link { font-weight:500; }
 main .rx-editorial-strip { background:#f5f8fc !important; padding:24px 0 0 !important; }
 main .rx-strip-card { border-radius:18px !important; background:#e8f2fc !important; box-shadow:none !important; padding:20px 24px !important; }
 main .rx-strip-card .rx-eyebrow { color:#163b66 !important; font-size:16px !important; letter-spacing:0 !important; text-transform:none !important; }
@@ -142,7 +142,7 @@ main :is(#why-us,#how-it-works,#testimonials) :is(.why-card-text,.step-card-desc
 }
 #doctor-consult .doctor-hero-box { border-radius:26px !important; overflow:hidden; }
 #doctor-consult .consult-photo { width:100%; height:100%; min-height:300px; object-fit:cover; border-radius:20px; }
-.footer-simple .area-list summary { cursor:pointer; font-weight:600; font-size:16px; margin-bottom:16px; color:white; }
+.footer-simple .area-list summary { cursor:pointer; font-weight:500; font-size:16px; margin-bottom:16px; color:white; }
 .streamlined-booking-modal .booking-modal-header { background:white !important; border-bottom:1px solid #dee7f1; }
 .streamlined-booking-modal form.modal-body { background:#f5f8fc; }
 .streamlined-booking-modal .visit-fields { padding:16px; background:white; border:1px solid #dae4ed; border-radius:16px; }
@@ -160,9 +160,6 @@ main :is(#why-us,#how-it-works,#testimonials) :is(.why-card-text,.step-card-desc
 @media (max-width:600px) {
   .streamlined-booking-modal .procedure-summary { flex-direction:column; align-items:stretch !important; }
   .procedure-summary > div:last-child { justify-content:center; }
-  .home-intro .visit-slider { left:0; right:auto; transform:none; width:min(345px, 100% - 58px); }
-  .home-intro .visit-slider button { flex-shrink:0; }
-  .home-intro .visit-slider span { line-height:1.2; }
 }
 @media (prefers-reduced-motion:reduce) {
   .care-item:hover img { transform:none; }
@@ -192,7 +189,7 @@ main :is(#why-us,#how-it-works,#testimonials) :is(.why-card-text,.step-card-desc
 .clinical-panel ul { margin:20px 0 0; padding:0; list-style:none; }
 .clinical-panel li { align-items:flex-start; border-top:1px solid #ffffff29; padding:16px 0; }
 .clinical-panel li svg { width:21px; }
-.clinical-panel strong { color:white; font-weight:700; font-size:16px; display:block; line-height:1.4; }
+.clinical-panel strong { color:white; font-weight:500; font-size:16px; display:block; line-height:1.4; }
 .clinical-panel a { margin-top:auto; background:#ffffff10; border:1px solid #ffffff30; border-radius:14px; padding:13px; color:#d6e5f3; font-size:13px; }
 .clinical-panel a svg:last-child { margin-left:auto; }
 .clinical-panel a:hover, .clinical-panel a:focus-visible { background:#ffffff22; }
@@ -256,3 +253,39 @@ main #testimonials .author-location { color:#52647a !important; }
   .site-header .nav-links-desktop { grid-template-columns:1fr 1fr; }
   .site-header .nav-links-desktop .nav-text-link { font-size:13px !important; }
 }
+
+/* Shared typography for public pages */
+.site-header :is(.nav-text-link,.nav-login-top-btn,.nav-book-pill-btn),
+.mobile-bottom-bar-clean :is(.mobile-bar-btn-title,.mobile-bar-btn-meta),
+main .rx-strip-card :is(.rx-eyebrow,.rx-highlight,.rx-consult-cta) {
+  font-weight:500 !important;
+}
+main .section-spacing :is(.section-badge,.why-subtitle-tag,.step-capsule-badge,.testimonial-service-tag,.about-eyebrow,.doctor-eyebrow-pill) {
+  font-weight:500 !important;
+  letter-spacing:.025em !important;
+  text-transform:none !important;
+  font-size:14px !important;
+}
+main .section-spacing :is(.why-card-heading,.step-card-title,.about-heading,.author-name,.doctor-section-title,#clinical-title),
+main .section-spacing .about-feature-item strong,
+.footer-simple :is(h3,h4) {
+  font-weight:500 !important;
+  letter-spacing:-.02em;
+}
+main .section-spacing :is(.section-subtitle,.about-paragraph,.doctor-section-lead,.why-card-text,.step-card-desc,.testimonial-quote-text,.doctor-feature-item) {
+  font-weight:400 !important;
+  letter-spacing:normal;
+  line-height:1.65;
+}
+main .section-spacing .section-subtitle { max-width:60ch; margin-inline:auto; }
+main .section-spacing .section-header { text-wrap:balance; }
+main .section-spacing .section-badge { background:transparent !important; border:0 !important; box-shadow:none !important; padding:0 !important; color:#096852 !important; }
+main .section-spacing .section-badge svg { width:17px; height:17px; }
+main .section-spacing .section-title { font-weight:500 !important; letter-spacing:-.035em !important; }
+.care-catalog .care-info h3 { text-wrap:pretty; }
+.care-catalog .care-tag { border-radius:20px; }
+.care-catalog .care-rate strong { font-weight:500; }
+.care-catalog .care-filters button { font-weight:400; }
+.care-catalog .care-filters button[aria-pressed=true] { background:#153754; }
+.local-seo-page-root :is(h1,h2,h3,.btn) { font-weight:500 !important; }
+.local-seo-page-root p { font-weight:400 !important; }

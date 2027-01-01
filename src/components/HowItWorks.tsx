@@ -18,8 +18,8 @@ export const HowItWorks: React.FC = () => {
     {
       num: '03',
       icon: <UserCheck size={24} />,
-      title: 'Meet your nurse',
-      text: 'A verified nurse visits you with the supplies for your procedure. Pay after your visit.'
+      title: 'Choose a time and confirm',
+      text: 'Choose the earliest available visit or schedule a time. Review your details and confirm.'
     }
   ];
 
@@ -33,7 +33,7 @@ export const HowItWorks: React.FC = () => {
           </span>
           <h2 className="section-title">Book a home visit in three steps</h2>
           <p className="section-subtitle">
-            Reliable, timely hospital-grade nursing delivered to your home without complex paperwork.
+            Book for yourself or a family member. Pay after the visit.
           </p>
         </div>
 
