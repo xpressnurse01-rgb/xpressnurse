@@ -101,3 +101,19 @@
 @media(prefers-reduced-motion:reduce) {
   .visit-photo img,.visit-actions>* { transition:none; }
 }
+@media(max-width:800px) {
+  .home-intro .visit-layout { gap:16px; padding-block:18px 26px; }
+  .home-intro h1 { margin:10px 0 14px; font-size:clamp(32px,9.6vw,48px); }
+  .visit-copy p { font-size:15px; line-height:1.42; }
+  .visit-actions { margin:14px 0 9px; }
+  .visit-actions>* { min-height:46px; }
+  .home-intro .visit-photo { width:min(94%, 485px, max(220px, calc((100svh - 442px) * 1.339))); }
+  .visit-photo .visit-trust { left:0; bottom:-14px; }
+}
+@media(max-width:800px) and (max-height:710px) {
+  .home-intro .visit-layout { gap:13px; padding-top:12px; }
+  .home-intro h1 { margin:7px 0 12px; font-size:32px; }
+  .home-intro .visit-area { font-size:12px; }
+  .visit-actions { margin-block:10px 6px; }
+  .visit-copy p { font-size:14px; line-height:1.36; }
+}

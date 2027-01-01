@@ -3464,7 +3464,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   return (
-    <div className="panel-container container">
+    <div className="panel-container container xn-portal admin-workspace">
       {/* Admin Panel Header */}
       <div className="panel-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
@@ -3475,49 +3475,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           />
           <div>
             <h2 style={{ fontSize: '1.4rem', color: 'var(--primary-navy-900)', fontWeight: 800, margin: 0 }}>
-              Office Care Desk
+              Care desk
             </h2>
             <p style={{ fontSize: '0.82rem', color: 'var(--neutral-600)', margin: '0.15rem 0 0' }}>
-              Simple office manager for bookings, nurses, referrals, and partners
+              Manage bookings, nurses, referrals and partners.
             </p>
           </div>
         </div>
 
-        <div className="panel-header-buttons">
+        <div className="panel-header-buttons" role="group" aria-label="Admin tools">
           <button
             className={`btn btn-sm ${activeTab === 'routing' ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => openTab('routing')}
           >
             <Shuffle size={14} />
-            <span>🚗 Assign Nurses {pendingBookings.length > 0 ? `(${pendingBookings.length})` : ''}</span>
+            <span>Assign Nurses {pendingBookings.length > 0 ? `(${pendingBookings.length})` : ''}</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'bookings' ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => openTab('bookings')}
           >
             <Calendar size={14} />
-            <span>📅 Bookings ({bookings.length})</span>
+            <span>Bookings ({bookings.length})</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'nurses' ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => openTab('nurses')}
           >
             <Users size={14} />
-            <span>👩‍⚕️ Nurses ({nurses.length})</span>
+            <span>Nurses ({nurses.length})</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'leads' ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => openTab('leads')}
           >
             <Award size={14} />
-            <span>⭐ Referrals (50 pts) {leads.filter(l => l.status === 'Pending Approval').length > 0 ? `(${leads.filter(l => l.status === 'Pending Approval').length})` : ''}</span>
+            <span>Referrals (50 pts) {leads.filter(l => l.status === 'Pending Approval').length > 0 ? `(${leads.filter(l => l.status === 'Pending Approval').length})` : ''}</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'consultations' ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => openTab('consultations')}
           >
             <Users size={14} />
-            <span>👥 Others / Partners ({doctorsList.length})</span>
+            <span>Others / Partners ({doctorsList.length})</span>
             {pendingDoctorsCount > 0 && (
               <span style={{
                 background: '#D97706',
@@ -3550,21 +3550,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             onClick={() => openTab('services')}
           >
             <Layers size={14} />
-            <span>🏷️ Price List ({services.length})</span>
+            <span>Price List ({services.length})</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'coupons' ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => openTab('coupons')}
           >
             <Tag size={14} />
-            <span>🎟️ Coupons ({coupons.length})</span>
+            <span>Coupons ({coupons.length})</span>
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'credentials' ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => openTab('credentials')}
           >
             <KeyRound size={14} />
-            <span>🔐 Staff Credentials ({appUsers.length})</span>
+            <span>Staff Credentials ({appUsers.length})</span>
             {pendingDoctorsCount > 0 && (
               <span style={{
                 background: '#D97706',
@@ -3588,7 +3588,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }}
           >
             <Cloud size={14} />
-            <span>📁 Bills & Files ({storageObjects.length})</span>
+            <span>Bills & Files ({storageObjects.length})</span>
           </button>
 
           {onRefreshData && (

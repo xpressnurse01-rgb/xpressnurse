@@ -1,0 +1,137 @@
+/* Staff pages share the public site's logo palette, without changing status colors. */
+.xn-portal {
+  --portal-border:1px solid #dbe5f5;
+  --portal-shadow:0 10px 32px #08296409,0 2px 5px #08296404;
+  --portal-banner:radial-gradient(ellipse at 95% 110%,#3867ca 0%,transparent 52%),linear-gradient(115deg,#062257,#003397);
+  --clinical-blue-600:var(--xn-blue);
+  color:var(--xn-ink);
+  overflow-wrap:anywhere;
+}
+main:has(.xn-portal),.xn-portal:is(.login-page-wrap,.nurse-dashboard,.partner-workspace) {
+  background:radial-gradient(ellipse at 95% 5%,#dbe8ff,transparent 50vw),linear-gradient(130deg,#f9fbff,#f0f5ff) !important;
+}
+.xn-portal :is(.btn,.form-control,.login-input,.login-role-tab,.form-label) {
+  font-weight:400 !important;
+  letter-spacing:normal;
+}
+.xn-portal :is(.form-control,.login-input) {
+  border-radius:11px !important;
+  max-width:100%;
+  min-width:0;
+}
+.xn-portal :is(.form-control,.login-input):focus { outline:2px solid #245abd; outline-offset:1px; }
+.xn-portal .btn { white-space:normal; border-radius:11px !important; }
+.xn-portal .btn-primary { background:var(--xn-blue) !important; color:white !important; border-color:transparent !important; }
+.xn-portal .btn-primary:hover { background:var(--xn-navy) !important; }
+.xn-portal :is(.login-form button[type=submit],.partner-heading .btn-primary,.nurse-hero-btns .btn:first-child) {
+  background:var(--xn-red) !important;
+  color:white !important;
+  border:0 !important;
+  box-shadow:0 5px 14px #da000d19 !important;
+}
+.xn-portal :is(.login-form button[type=submit],.partner-heading .btn-primary,.nurse-hero-btns .btn:first-child):hover { background:var(--xn-red-hover) !important; }
+.xn-portal :is(h1,h2,h3,.card-title) { font-weight:500 !important; letter-spacing:-.025em; line-height:1.25; }
+.xn-portal :is(.card,.nurse-profile-header-card,.partner-referrals,.partner-stats>div,.nurse-home-actions-grid>div) {
+  min-width:0;
+  border:var(--portal-border) !important;
+  border-radius:18px !important;
+  box-shadow:var(--portal-shadow) !important;
+}
+.xn-portal .card-header { padding:18px 20px; border-bottom:var(--portal-border); flex-wrap:wrap; gap:12px; }
+.xn-portal .card-title { color:var(--xn-ink); font-size:18px; }
+.xn-portal table thead th {
+  color:#264673; font-size:13px; letter-spacing:0; text-transform:none; background:#eef4ff; font-weight:500 !important;
+}
+.xn-portal tbody tr:hover { background:#f6f9ff; }
+.xn-portal .table-responsive { overflow-x:auto; overscroll-behavior-inline:contain; }
+.xn-portal :is(.modal-box,.login-card) { border-radius:20px; }
+
+/* Login and applications */
+.xn-portal.login-page-wrap { padding:24px 0 52px; }
+.xn-portal.login-page-wrap>.container { width:min(94%,1040px); max-width:1040px !important; padding:0 !important; }
+.xn-portal.login-page-wrap>.container>.btn { margin:0 0 14px !important; background:transparent; border:none; box-shadow:none; color:var(--xn-blue); }
+.login-layout { display:grid; grid-template-columns:.9fr 1fr; background:white; border:var(--portal-border); box-shadow:0 24px 65px #062a6b14; border-radius:28px; padding:10px; }
+.login-art { position:relative; background:var(--portal-banner); border-radius:20px; overflow:hidden; isolation:isolate; }
+.login-art img { position:absolute; width:100%; height:65%; object-fit:cover; object-position:center; border-radius:0 0 46% 0; }
+.login-art>div { position:absolute; bottom:7%; left:8%; color:#dbe7ff; font-size:14px; }
+.login-art h2 { font-size:clamp(34px,3.3vw,48px); margin-top:10px; color:#fff; line-height:1.04 !important; }
+.login-art em { font:italic 1.12em Georgia,serif !important; color:#fff; }
+.login-art span::before { content:""; display:inline-block; width:24px; border-top:3px solid #ff707b; vertical-align:middle; margin-right:10px; }
+.xn-portal .login-card { width:100%; max-width:none; min-width:0; padding:30px clamp(24px,3vw,44px); border:0; box-shadow:none; }
+.xn-portal .login-brand-logo { width:160px; height:auto; max-width:90%; }
+.xn-portal .login-card-header { margin-bottom:18px; }
+.xn-portal .login-card-header h1 { font-size:29px !important; color:var(--xn-ink) !important; }
+.xn-portal .login-card-header p { font-size:15px !important; color:#52627a !important; }
+.xn-portal .login-role-tabs { grid-template-columns:.85fr 1.5fr .85fr !important; border:0; border-radius:15px; background:#eef4ff; padding:5px; }
+.xn-portal .login-role-tab { min-width:0; font-size:14px; line-height:1.25; border-radius:11px; justify-content:center; color:#294572; }
+.xn-portal .login-role-tab.active { background:var(--xn-blue) !important; color:white !important; }
+.xn-portal .login-input { min-height:48px; font-size:16px; }
+.xn-portal .login-form { gap:14px; }
+.xn-portal .login-form .form-group { margin-bottom:0; }
+.xn-portal .login-form .form-label { color:#304664; font-size:14px; text-transform:none; }
+.xn-portal .login-form button[type=submit] { min-height:48px; margin-top:4px !important; }
+.xn-portal .login-card-footer { color:#52627a; line-height:1.45; }
+.registering .login-layout { display:block; margin:auto; max-width:650px; }
+.registering .login-art { display:none; }
+
+/* Admin desk */
+.admin-workspace .panel-header { display:block; padding:0; border:var(--portal-border); border-radius:20px; background:white; box-shadow:var(--portal-shadow); }
+.admin-workspace .panel-header>div:first-child { padding:22px; background:var(--portal-banner); border-radius:19px 19px 0 0; }
+.admin-workspace .panel-header-logo { background:white; border-radius:12px; padding:10px; width:142px; height:auto; }
+.admin-workspace .panel-header h2 { color:white !important; font-size:25px !important; }
+.admin-workspace .panel-header p { color:#deebff !important; font-size:14px !important; }
+.admin-workspace .panel-header-buttons { display:grid!important; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); padding:14px; gap:8px; width:100%; }
+.admin-workspace .panel-header-buttons .btn {
+  margin:0 !important; min-width:0; min-height:45px; padding:8px 12px; justify-content:flex-start; gap:7px; font-size:14px;
+  line-height:1.35; flex-wrap:wrap; text-align:left; border:var(--portal-border);
+}
+.admin-workspace .panel-header-buttons .btn>span:first-of-type { flex:1; }
+.admin-workspace .panel-header-buttons .btn-outline:not([title]) { background:#f7faff; color:#1e407b; }
+.admin-workspace .panel-header-buttons .btn-outline:not([title]):hover { background:#e4edff; }
+.admin-workspace .panel-header-buttons button:last-child { color:#b40011 !important; }
+.admin-workspace .panel-header-buttons .btn-primary { box-shadow:inset 0 -3px #ff7980; }
+
+/* Nurse workspace */
+.nurse-dashboard .nurse-profile-identity>div:first-child,
+.partner-heading>div>div:first-child>div:first-child { background:var(--portal-banner) !important; box-shadow:none !important; }
+.nurse-dashboard .nurse-top-stat-box:not(button) { background:#f3f7ff !important; border:var(--portal-border) !important; }
+.nurse-dashboard .nurse-top-stat-box:first-child>div { color:var(--xn-blue) !important; }
+.nurse-dashboard .nurse-nav-tab-btn { border-radius:14px !important; color:#294572 !important; }
+.nurse-dashboard .nurse-nav-tab-btn .tab-title { font-weight:500; }
+.nurse-dashboard .nurse-nav-tab-btn.active { background:var(--xn-blue) !important; color:#fff !important; border-color:transparent !important; }
+.nurse-dashboard .nurse-nav-tab-btn.active :is(.tab-title,.tab-description,.tab-icon) { color:white !important; background:transparent !important; }
+.nurse-dashboard .nurse-home-welcome { background:var(--portal-banner) !important; border-radius:20px !important; }
+.nurse-dashboard .nurse-home-welcome h3 { color:white !important; }
+.nurse-dashboard .nurse-home-welcome p { color:#deebff !important; }
+
+/* Doctor and referral partner workspace */
+.partner-workspace .partner-heading { background:var(--portal-banner) !important; }
+.partner-heading h1 { color:white !important; font-size:23px !important; }
+.partner-heading>div>div:first-child { min-width:0; }
+.partner-heading>div>div:first-child>div:last-child>div:last-child { color:#e3edff !important; }
+.partner-heading .btn-outline { background:white !important; color:var(--xn-blue) !important; }
+.partner-stats>div { border-top:3px solid var(--xn-blue) !important; }
+.partner-stats>div:first-child { border-top-color:var(--xn-red) !important; }
+.partner-stats>div>div:first-child>span { text-transform:none !important; color:#405979 !important; font-weight:500 !important; font-size:15px !important; }
+.partner-referrals h2 { font-size:21px !important; }
+@media(max-width:850px) {
+  .login-layout { display:block; max-width:540px; margin:auto; padding:0; }
+  .login-art { display:none; }
+  .xn-portal.login-page-wrap { align-items:start; padding:14px 0 32px; }
+  .xn-portal.login-page-wrap>.container { max-width:540px !important; }
+  .xn-portal .login-card { border-top:4px solid var(--xn-blue); padding:22px 17px !important; }
+  .xn-portal .login-card-header h1 { font-size:25px !important; }
+  .xn-portal .login-role-tab { font-size:13px; }
+  .xn-portal :is(.card,.card-header,.panel-header) { max-width:100%; min-width:0; }
+  .admin-workspace .panel-header-buttons { grid-template-columns:repeat(2,minmax(0,1fr)); padding:9px!important; gap:6px!important; overflow:visible!important; }
+  .admin-workspace .panel-header-buttons .btn { padding:7px!important; font-size:13px!important; min-width:0!important; white-space:normal!important; overflow-wrap:anywhere; }
+  .admin-workspace .panel-header>div:first-child { padding:16px; }
+  .admin-workspace .panel-header-logo { display:none; }
+  .partner-workspace .partner-heading { position:static !important; padding:18px 14px !important; }
+  .partner-heading>div>div:last-child { flex-wrap:wrap; width:100%; }
+  .partner-heading .btn { min-height:44px; }
+  .partner-workspace .partner-stats { grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)) !important; }
+  .nurse-dashboard .nurse-home-actions-grid { grid-template-columns:minmax(0,1fr) !important; }
+  .nurse-dashboard .nurse-top-stats { grid-template-columns:minmax(0,1fr) !important; }
+  .nurse-dashboard .nurse-top-stat-box { width:100%; min-width:0; }
+}

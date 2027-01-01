@@ -510,7 +510,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
   };
 
   return (
-    <div className="nurse-dashboard" style={{ background: '#F8FAFC', minHeight: '90vh', padding: '1rem 0 3rem' }}>
+    <div className="nurse-dashboard xn-portal" style={{ background: '#F8FAFC', minHeight: '90vh', padding: '1rem 0 3rem' }}>
       <div className="container nurse-dashboard-container" style={{ maxWidth: 960 }}>
 
         {/* ================================================================= */}
@@ -680,7 +680,7 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
         {/* ================================================================= */}
         {/* 2. NAVIGATION BAR (Big, Easy Words - No Hard English) */}
         {/* ================================================================= */}
-        <div className="nurse-nav-tabs-bar">
+        <div className="nurse-nav-tabs-bar" role="group" aria-label="Nurse tools">
           {[
             { id: 'home', icon: <Home size={18} />, label: 'Home', description: 'Today at a glance', badge: null },
             { id: 'visits', icon: <Calendar size={18} />, label: 'My visits', description: 'Patient visits and status', badge: activeVisits.length > 0 ? activeVisits.length : null },

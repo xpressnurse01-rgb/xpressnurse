@@ -17,7 +17,6 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { DoctorDashboard } from './components/DoctorDashboard';
 import { AiAssistant } from './components/AiAssistant';
 import { Footer } from './components/Footer';
-import { MobileBottomBar } from './components/MobileBottomBar';
 import { EmptyStatePage } from './components/EmptyStatePage';
 import { NotFoundPage } from './components/NotFoundPage';
 import { LoginPage } from './components/LoginPage';
@@ -3219,7 +3218,9 @@ export const App: React.FC = () => {
           {/* Route: 280 Programmatic Hyderabad Service & Area Landing Pages */}
           {currentSeoPage && (
             <LocalSeoPage
+              key={currentSeoPage.slug}
               page={currentSeoPage}
+              services={services}
               consultationFee={consultation?.priceNumber ?? consultation?.singleVisitPrice}
               onNavigate={navigate}
               onOpenBookingForService={(serviceId) => {
@@ -3285,12 +3286,6 @@ export const App: React.FC = () => {
         onOpenPolicy={setActivePolicy}
       />
 
-      {/* Mobile Sticky Booking Bar - Only on Patient Facing Routes */}
-      {(currentPath === '/' || currentPath === '' || currentPath === '/empty') && !isBookingOpen && !isQrModalOpen && !activePolicy && (
-        <MobileBottomBar
-          onOpenBooking={() => setIsBookingOpen(true)}
-        />
-      )}
     </div>
   );
 };

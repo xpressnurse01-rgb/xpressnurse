@@ -613,7 +613,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="login-page-wrap">
+    <div className={`login-page-wrap xn-portal ${isRegistering ? 'registering' : ''}`}>
       <div className="container" style={{ maxWidth: 480, padding: '3rem 1.25rem' }}>
         {/* Back Link */}
         <button
@@ -626,6 +626,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         </button>
 
         {/* Login Card */}
+        <div className="login-layout">
+        <aside className="login-art">
+          <img src="/images/xpressnurse_team_uniforms.jpg" alt="" />
+          <div>
+            <span>Xpress Nurse · Hyderabad</span>
+            <h2>One team.<br /><em>Care at home.</em></h2>
+          </div>
+        </aside>
         <div className="login-card">
           {/* Header */}
           <div className="login-card-header">
@@ -640,14 +648,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <h1 style={{ fontSize: '1.25rem', color: 'var(--primary-navy-900)', fontWeight: 700, marginBottom: '0.35rem' }}>
               {isRegistering 
                 ? (role === 'doctor' ? 'Register (Others / Partners)' : 'Register as Certified Nurse')
-                : 'Sign In to Your Account'}
+                : 'Welcome back'}
             </h1>
             <p style={{ fontSize: '0.86rem', color: 'var(--neutral-500)', margin: 0 }}>
               {isRegistering
                 ? (role === 'doctor'
                     ? 'Join Xpress Nurse referral network (Doctors, Clinics, Agents & Partners)'
                     : 'Join Hyderabad’s fastest growing certified home nursing network')
-                : 'Secure access for certified nurses, doctors, referral partners, and administrators'}
+                : 'Select your role to sign in.'}
             </p>
           </div>
 
@@ -668,7 +676,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               onClick={() => handleRoleChange('doctor')}
             >
               <Users size={15} />
-              <span>Others / Partners</span>
+              <span>Doctor / Partner</span>
             </button>
 
             <button
@@ -785,17 +793,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
               {/* Field: Identifier */}
               <div className="form-group">
-                <label className="form-label">
+                <label className="form-label" htmlFor="portal-account">
                   {role === 'admin' 
                     ? 'Admin account email'
                     : role === 'doctor'
-                    ? 'Others / Doctor Email or Phone Number'
-                    : 'Nurse Email or Mobile Number'}
+                    ? 'Email or mobile number'
+                    : 'Email or mobile number'}
                 </label>
                 <div className="login-input-wrap">
                   <User size={17} className="input-icon" />
                   <input
                     type={role === 'admin' ? 'email' : 'text'}
+                    id="portal-account"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     autoComplete="username"
@@ -807,13 +816,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               {/* Field: Staff credential */}
               <div className="form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label className="form-label">
+                  <label className="form-label" htmlFor="portal-key">
                     {role === 'admin' || role === 'doctor' ? '4-Digit PIN' : 'PIN or Password'}
                   </label>
                 </div>
                 <div className="login-input-wrap" style={{ position: 'relative' }}>
                   <Lock size={17} className="input-icon" />
                   <input
+                    id="portal-key"
                     type={showPin ? 'text' : 'password'}
                     inputMode={role === 'admin' || role === 'doctor' ? 'numeric' : undefined}
                     maxLength={role === 'admin' || role === 'doctor' ? 4 : undefined}
@@ -846,7 +856,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </button>
                 </div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--neutral-500)', marginTop: '0.35rem' }}>
-                  {role === 'admin' ? 'Enter your registered admin PIN. Earnings use this same sign-in.' : role === 'doctor' ? 'Enter your 4-digit PIN.' : 'Use your account password to access the settlement ledger.'}
+                  {role === 'admin' ? 'Enter your registered admin PIN. Earnings use this same sign-in.' : role === 'doctor' ? 'Enter your 4-digit PIN.' : 'Use your nurse account credentials.'}
                 </div>
               </div>
 
@@ -866,7 +876,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       {role === 'nurse'
                         ? 'Nurse Dashboard'
                         : role === 'doctor'
-                        ? 'Others Portal'
+                        ? 'Partner Portal'
                         : 'Admin Dispatch'}
                     </span>
                     <ArrowRight size={16} />
@@ -1512,6 +1522,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <ShieldCheck size={16} style={{ color: 'var(--success-green)' }} />
             <span>Verified Medical Professional Portal • DPDP Act Compliant</span>
           </div>
+        </div>
         </div>
       </div>
     </div>

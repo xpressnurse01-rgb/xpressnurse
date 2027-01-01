@@ -5,6 +5,8 @@ import { App } from './App';
 import './styles/index.css';
 import './styles/corporate-overrides.css';
 import './styles/public-care.css';
+import './styles/portals.css';
+import './styles/local-care.css';
 
 // Desktop & Laptop: Use the luxury Lenis momentum scrolling engine (District / Apple Style)
 // Mobile: Use native 120Hz kinetic touch scrolling so phone users experience 100% fluid, responsive scrolling

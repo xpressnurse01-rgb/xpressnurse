@@ -202,9 +202,9 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   const partnerWorkplace = currentPartner?.currentlyWorkingAt || activePartner?.currentlyWorkingAt || '';
 
   return (
-    <div style={{ minHeight: '100vh', background: '#F8FAFC', paddingBottom: '3rem' }}>
+    <div className="xn-portal partner-workspace" style={{ minHeight: '100vh', background: '#F8FAFC', paddingBottom: '3rem' }}>
       {/* Top Header Bar */}
-      <header style={{
+      <header className="partner-heading" style={{
         background: '#FFFFFF',
         borderBottom: '1px solid #E2E8F0',
         padding: '1rem 1.5rem',
@@ -333,7 +333,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         )}
 
         {/* Financial & Performance Stats Grid */}
-        <section style={{
+        <section className="partner-stats" style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
           gap: '1rem',
@@ -469,7 +469,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         </section>
 
         {/* Referred Patients List Section */}
-        <section style={{
+        <section className="partner-referrals" style={{
           background: '#FFFFFF',
           borderRadius: 16,
           border: '1.5px solid #E2E8F0',
@@ -501,7 +501,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 700 }}
             >
               <Plus size={16} />
-              <span>+ Refer Patient</span>
+              <span>Refer Patient</span>
             </button>
           </div>
 

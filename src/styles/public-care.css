@@ -247,7 +247,7 @@ main #testimonials .author-location { color:#52647a !important; }
   .local-seo-page-root .local-seo-bottom-bar > * { white-space:normal !important; padding:6px 3px !important; font-size:12px !important; }
   .local-seo-page-root .local-seo-bottom-bar a { flex-direction:column; gap:2px !important; }
   .local-seo-page-root .local-seo-bottom-bar a span { font-size:11px; }
-  .footer-simple { padding-bottom:calc(98px + env(safe-area-inset-bottom)) !important; }
+  .footer-simple { padding-bottom:calc(24px + env(safe-area-inset-bottom)) !important; }
 }
 @media (max-width:355px) {
   .site-header .nav-links-desktop { grid-template-columns:1fr 1fr; }
