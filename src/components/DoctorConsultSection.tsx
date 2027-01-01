@@ -15,26 +15,26 @@ export const DoctorConsultSection: React.FC<DoctorConsultSectionProps> = ({ onOp
             <div className="doctor-hero-content">
               <div className="doctor-eyebrow-pill">
                 <Stethoscope size={14} />
-                <span>Online Doctor Consultation</span>
+                <span>Online consultation</span>
               </div>
 
               <h2 className="doctor-section-title">
-                Talk to a Doctor — <br />
-                <span className="doctor-highlight-sky">From the Comfort of Home.</span>
+                Talk to a doctor <br />
+                <span className="doctor-highlight-sky">from home.</span>
               </h2>
 
               <p className="doctor-section-lead">
-                Get guidance from an experienced doctor before or during your home care, entirely online. Receive an authorized digital prescription needed for procedures like IV saline, catheter care, or wound dressings.
+                Discuss your symptoms and medications by phone or video. If appropriate, your doctor can send a digital prescription on WhatsApp.
               </p>
 
               <div className="doctor-features-grid">
                 <div className="doctor-feature-item">
                   <CheckCircle2 size={16} className="feature-check" />
-                  <span>Valid Digital Prescription on WhatsApp</span>
+                  <span>Phone or video appointment</span>
                 </div>
                 <div className="doctor-feature-item">
                   <CheckCircle2 size={16} className="feature-check" />
-                  <span>Prompt Turnaround for Visiting RN</span>
+                  <span>Coordination with your visiting nurse</span>
                 </div>
                 <div className="doctor-feature-item">
                   <CheckCircle2 size={16} className="feature-check" />
@@ -65,35 +65,8 @@ export const DoctorConsultSection: React.FC<DoctorConsultSectionProps> = ({ onOp
               </div>
             </div>
 
-            {/* Right Column: Clean Telemetry Panel (Unified without nested box clutter) */}
-            <div className="doctor-telemetry-col">
-              <div className="doctor-telemetry-inner">
-                <div className="telemetry-badge">
-                  <span className="live-dot-emerald" />
-                  <span>Physicians Active Daily</span>
-                </div>
-
-                <div className="telemetry-stat">Digital Prescription</div>
-                <div className="telemetry-sub">Authorized for Hyderabad Home Nursing</div>
-
-                <div className="telemetry-divider" />
-
-                <div className="telemetry-step-list">
-                  <div className="telemetry-step">
-                    <span className="step-num">1</span>
-                    <span>10-min phone or video consultation</span>
-                  </div>
-                  <div className="telemetry-step">
-                    <span className="step-num">2</span>
-                    <span>Instant digitally signed prescription PDF</span>
-                  </div>
-                  <div className="telemetry-step">
-                    <span className="step-num">3</span>
-                    <span>Direct coordination with visiting RN</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <img className="consult-photo" src="/images/services/doctor-consult.jpg"
+              loading="lazy" alt="Doctor holding a tablet for an online consultation" />
           </div>
         </div>
       </div>

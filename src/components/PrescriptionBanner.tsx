@@ -15,10 +15,10 @@ export const PrescriptionBanner: React.FC<PrescriptionBannerProps> = ({ onDoctor
               <FileCheck size={18} />
             </div>
             <div className="rx-text-wrap">
-              <span className="rx-eyebrow">Prescription Mandatory for Medical Procedures</span>
+              <span className="rx-eyebrow">When do I need a prescription?</span>
               <p className="rx-message">
                 A valid doctor’s prescription is required for IV infusions, catheterization, Ryles tube, and suture removal. 
-                <span className="rx-highlight"> Don’t have one? Connect with an experienced doctor online first.</span>
+                <span className="rx-highlight"> Need help? Speak to a doctor online.</span>
               </p>
             </div>
           </div>
@@ -28,7 +28,7 @@ export const PrescriptionBanner: React.FC<PrescriptionBannerProps> = ({ onDoctor
             className="rx-consult-cta"
           >
             <Stethoscope size={15} />
-            <span>Online Doctor Consultation</span>
+            <span>Consult a doctor</span>
             <ArrowRight size={14} />
           </button>
         </div>

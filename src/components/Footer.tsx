@@ -44,7 +44,7 @@ export const Footer: React.FC<FooterProps> = ({
           }}
         >
           <div style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#E63946', fontWeight: 700, marginBottom: '0.35rem' }}>
-            Care That Comes To You
+            Our standards
           </div>
           <h3 style={{ fontSize: '1.45rem', color: '#FFFFFF', fontWeight: 700, margin: '0 0 0.5rem 0' }}>
             Your Health, Our Priority — Care That Comes to You.
@@ -127,15 +127,8 @@ export const Footer: React.FC<FooterProps> = ({
 
         {/* Local SEO: Top Hyderabad Service Areas Crawl Grid - Only on Home Screen */}
         {isHomeScreen && (
-          <div style={{
-            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-            paddingTop: '1.75rem',
-            paddingBottom: '1.5rem',
-            marginBottom: '1rem'
-          }}>
-            <div style={{ fontSize: '0.8rem', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.75rem' }}>
-              Doorstep Nursing Across Hyderabad Localities:
-            </div>
+          <details className="area-list" style={{ padding: "20px 0" }}>
+            <summary>Explore Hyderabad service areas</summary>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
               {[
                 { name: 'Gachibowli', slug: 'nursing-services-gachibowli' },
@@ -197,7 +190,7 @@ export const Footer: React.FC<FooterProps> = ({
                 </a>
               ))}
             </div>
-          </div>
+          </details>
         )}
 
         {/* Subtle Regulatory & Emergency Disclaimer */}

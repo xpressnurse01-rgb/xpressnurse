@@ -15,20 +15,20 @@ export const WhyChooseUs: React.FC = () => {
     {
       icon: <Award size={22} />,
       title: 'Trained & Experienced Nurses',
-      subtitle: 'Verified Hospital Pedigree',
-      description: 'Qualified B.Sc Nursing and GNM professionals with ICU and hospital ward experience, verified certifications, and proven clinical competence.'
+      subtitle: 'Verified qualifications',
+      description: 'Our B.Sc and GNM nurses have experience in hospital wards and intensive care units.'
     },
     {
       icon: <ShieldCheck size={22} />,
       title: 'Hygienic & Safe Procedures',
-      subtitle: 'Zero Cross-Contamination',
-      description: 'Hospital-grade infection control protocols with pre-packaged, single-use sterile medical consumables and strict aseptic procedures.'
+      subtitle: 'Single-use supplies',
+      description: 'Nurses bring sealed, sterile supplies and open them in front of you.'
     },
     {
       icon: <Clock size={22} />,
-      title: 'Prompt, Well-Organized Visits',
-      subtitle: 'Area-Based Nurse Routing',
-      description: 'Nearest available verified nurse in Hyderabad is assigned quickly to your home, ensuring smooth coordination and timely clinical care.'
+      title: 'Local nurse visits',
+      subtitle: 'Across Hyderabad',
+      description: 'We assign the nearest available verified nurse to your home.'
     },
     {
       icon: <BadgePercent size={22} />,
@@ -57,9 +57,9 @@ export const WhyChooseUs: React.FC = () => {
         <div className="section-header text-center reveal-on-scroll">
           <span className="section-badge">
             <ShieldCheck size={13} />
-            <span>Care That Comes To You</span>
+            <span>Our standards</span>
           </span>
-          <h2 className="section-title">Why Families Choose Xpress Nurse</h2>
+          <h2 className="section-title">Why families choose Xpress Nurse</h2>
           <p className="section-subtitle">
             Professional medical and nursing services delivered safely at home with hospital-grade clinical diligence.
           </p>

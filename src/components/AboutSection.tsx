@@ -23,9 +23,9 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onOpenBooking }) => 
         <div className="section-header text-center reveal-on-scroll">
           <span className="section-badge">
             <Sparkles size={13} />
-            <span>Care That Comes To You</span>
+            <span>Our team</span>
           </span>
-          <h2 className="section-title">About Xpress Nurse — Home Healthcare You Can Rely On</h2>
+          <h2 className="section-title">Meet Xpress Nurse</h2>
           <p className="section-subtitle">
             Xpress Nurse connects patients and families with trained nursing professionals for safe, compassionate care — without leaving home.
           </p>

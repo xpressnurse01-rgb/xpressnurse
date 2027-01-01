@@ -613,7 +613,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 {createdBooking ? 'Booking Confirmed' : 'Book a Home Visit'}
               </h2>
               <div style={{ fontSize: '0.76rem', color: '#64748B', fontWeight: 600 }}>
-                {createdBooking ? 'Nurse allocation in progress' : 'Nearest verified registered nurse dispatched in Hyderabad'}
+                {createdBooking ? 'Nurse allocation in progress' : 'Choose your care, location and visit time'}
               </div>
             </div>
           </div>
@@ -757,7 +757,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           /* Streamlined, Ultra-Clean Single View Booking Form */
           <form onSubmit={handleFormSubmit} className="modal-body" style={{ padding: '1.25rem 1.4rem' }}>
             {/* 1. Care Procedure Selection Section - Restored Layout with Bold Blues & Reds */}
-            <div style={{ marginBottom: '1.25rem' }}>
+            <div className="visit-fields" style={{ marginBottom: '1.25rem' }}>
               {/* Care Procedure Selection Header & Quick Change Button */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', gap: '0.5rem' }}>
                 <label style={{ fontSize: '0.8rem', fontWeight: 850, color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
@@ -801,6 +801,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
               {/* Selected Procedure Active Summary Card */}
               <div 
+                className="procedure-summary"
+                role="button"
+                tabIndex={0}
+                aria-expanded={isProcedurePickerOpen}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setIsProcedurePickerOpen(open => !open);
+                  }
+                }}
                 onClick={() => setIsProcedurePickerOpen(!isProcedurePickerOpen)}
                 style={{
                   display: 'flex',
@@ -835,12 +845,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <Activity size={22} />
                   </div>
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '0.96rem', fontWeight: 850, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <div style={{ fontSize: '0.96rem', fontWeight: 850, color: '#0F172A', overflowWrap: 'anywhere' }}>
                       {currentService.title}
                     </div>
                     <div style={{ fontSize: '0.74rem', color: '#0284C7', marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: 700 }}>
                       <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#0284C7', display: 'inline-block' }}></span>
-                      Registered Nurse Home Visit
+                      {currentService.id === 'doctor-consult' ? 'Online doctor consultation' : 'Registered nurse home visit'}
                     </div>
                   </div>
                 </div>
@@ -1087,7 +1097,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
 
             {/* 2. Patient Details Section */}
-            <div style={{ marginBottom: '1rem' }}>
+            <div className="visit-fields" style={{ marginBottom: '1rem' }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--primary-navy-950)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.45rem' }}>
                 <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', background: '#0284C7', color: '#FFF', fontSize: '0.7rem', fontWeight: 800, alignItems: 'center', justifyContent: 'center' }}>2</span>
                 <span>Patient Details & Location</span>
@@ -1427,7 +1437,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
 
             {/* 4. Visit Timing */}
-            <div style={{ marginBottom: '1.15rem' }}>
+            <div className="visit-fields" style={{ marginBottom: '1.15rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
                 <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--primary-navy-950)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                   <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', background: '#0284C7', color: '#FFF', fontSize: '0.7rem', fontWeight: 800, alignItems: 'center', justifyContent: 'center' }}>4</span>

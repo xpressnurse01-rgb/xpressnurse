@@ -38,7 +38,7 @@ export const Testimonials: React.FC = () => {
             <CheckCircle2 size={13} />
             <span>Patient &amp; Caregiver Stories</span>
           </span>
-          <h2 className="section-title">Care that makes a difference at home</h2>
+          <h2 className="section-title">What families say</h2>
           <p className="section-subtitle">
             Hear from patients and caregivers who have used home nursing and consultation services in Hyderabad.
           </p>
