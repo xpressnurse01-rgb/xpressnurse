@@ -45,8 +45,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ services = [],
       <div className="container">
         <div className="catalog-heading">
           <div>
-            <h2 id="catalog-heading">Our Services</h2>
-            <p>Choose the care you need and book a visit in Hyderabad.</p>
+            <span className="care-kicker">Our services</span>
+            <h2 id="catalog-heading">Find the <em>right care</em></h2>
+            <p>Compare prices and see when a prescription is needed.</p>
           </div>
           <div className="care-search">
             <Search size={21} />

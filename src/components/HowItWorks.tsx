@@ -31,7 +31,7 @@ export const HowItWorks: React.FC = () => {
             <Sparkles size={13} />
             <span>How it works</span>
           </span>
-          <h2 className="section-title">Book a home visit in three steps</h2>
+          <h2 className="section-title">Book a visit in <em>three steps</em></h2>
           <p className="section-subtitle">
             Book for yourself or a family member. Pay after the visit.
           </p>
@@ -44,7 +44,7 @@ export const HowItWorks: React.FC = () => {
                 <div className="step-icon-wrapper">
                   {step.icon}
                 </div>
-                <span className="step-capsule-badge">Step {step.num}</span>
+                <span className="step-capsule-badge">{step.num}</span>
               </div>
               <h3 className="step-card-title">{step.title}</h3>
               <p className="step-card-desc">{step.text}</p>

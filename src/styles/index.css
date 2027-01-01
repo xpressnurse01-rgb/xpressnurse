@@ -5,6 +5,15 @@
    ========================================================================== */
 
 :root {
+  /* Xpress Nurse wordmark and supporting colors */
+  --xn-blue: #003397;
+  --xn-red: #da000d;
+  --xn-red-hover: #ae000a;
+  --xn-ink: #102953;
+  --xn-navy: #052361;
+  --xn-light: #edf3ff;
+  --xn-mist: #f7f9ff;
+
   --primary-navy-950: #040D1A;
   --primary-navy-900: #0A192F;
   --primary-navy-800: #0F2744;

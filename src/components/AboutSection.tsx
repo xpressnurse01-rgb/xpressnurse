@@ -27,7 +27,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onOpenBooking }) => 
             <Sparkles size={13} />
             <span>Our team</span>
           </span>
-          <h2 className="section-title">Meet Xpress Nurse</h2>
+          <h2 className="section-title">Meet <em>Xpress Nurse</em></h2>
           <p className="section-subtitle">
             Xpress Nurse connects patients and families with trained nursing professionals for safe, compassionate care — without leaving home.
           </p>
