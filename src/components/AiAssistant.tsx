@@ -132,6 +132,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = () => {
             </div>
 
             <button
+              aria-label="Close chat"
               onClick={() => setIsOpen(false)}
               style={{ color: '#FFFFFF', opacity: 0.8 }}
             >
@@ -197,6 +198,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = () => {
               onChange={(e) => setInputText(e.target.value)}
             />
             <button
+              aria-label="Send message"
               type="submit"
               className="btn btn-primary btn-sm"
               style={{ padding: '0 0.85rem' }}
@@ -220,7 +222,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = () => {
             <a
               href="https://wa.me/917569657371"
               target="_blank" rel="noreferrer"
-              style={{ color: 'var(--clinical-blue-600)', fontWeight: 600 }}
+              style={{ color: '#08689B', fontWeight: 600 }}
               title="WhatsApp Helpline"
             >
               Helpline: 75696 57371
@@ -229,7 +231,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = () => {
               href="https://wa.me/917569657371"
               target="_blank"
               rel="noreferrer"
-              style={{ color: '#128C7E', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+              style={{ color: '#086659', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}
             >
               <MessageCircle size={12} />
               <span>WhatsApp</span>

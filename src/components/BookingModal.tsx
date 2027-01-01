@@ -99,6 +99,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const serviceList: ServiceItem[] = sortProceduresStrictly(
     (services && services.length > 0) ? services : fallbackServices
   );
+  const consultation = serviceList.find(service => service.id === 'doctor-consult');
+  const consultationFee = consultation?.priceNumber ?? consultation?.singleVisitPrice;
   const couponList = coupons;
 
   // Form Fields
@@ -612,7 +614,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <h2 style={{ fontSize: '1.2rem', fontWeight: 850, color: 'var(--primary-navy-950)', margin: 0, letterSpacing: '-0.025em' }}>
                 {createdBooking ? 'Booking Confirmed' : 'Book a Home Visit'}
               </h2>
-              <div style={{ fontSize: '0.76rem', color: '#64748B', fontWeight: 600 }}>
+              <div style={{ fontSize: '0.76rem', color: '#52647A', fontWeight: 600 }}>
                 {createdBooking ? 'Nurse allocation in progress' : 'Choose your care, location and visit time'}
               </div>
             </div>
@@ -647,7 +649,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 width: 60, 
                 height: 60, 
                 background: '#ECFDF5', 
-                color: '#059669', 
+                color: '#067254',
                 borderRadius: '50%', 
                 display: 'inline-flex', 
                 alignItems: 'center', 
@@ -703,7 +705,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: '1px solid var(--neutral-200)', marginBottom: '0.5rem', alignItems: 'center' }}>
                   <span style={{ fontSize: '0.8rem', color: 'var(--neutral-500)', fontWeight: 600 }}>Doctor's Prescription</span>
                   <span
-                    style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0284C7', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                    style={{ fontSize: '0.8rem', fontWeight: 700, color: '#08689B', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
                   >
                     <FileText size={13} />
                     <span>{createdBooking.prescriptionFileName.length > 22 ? createdBooking.prescriptionFileName.slice(0, 20) + '...' : createdBooking.prescriptionFileName}</span>
@@ -713,14 +715,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               )}
               {createdBooking.promoCode && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: '1px solid var(--neutral-200)', marginBottom: '0.5rem' }}>
-                  <span style={{ fontSize: '0.8rem', color: '#059669', fontWeight: 600 }}>Promo Discount ({createdBooking.promoCode})</span>
-                  <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#059669' }}>-₹{createdBooking.discountRupees}</span>
+                  <span style={{ fontSize: '0.8rem', color: '#067254', fontWeight: 600 }}>Promo Discount ({createdBooking.promoCode})</span>
+                  <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#067254' }}>-₹{createdBooking.discountRupees}</span>
                 </div>
               )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--neutral-500)', fontWeight: 600 }}>Pay After Procedure</span>
                 <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontSize: '1rem', fontWeight: 800, color: '#059669' }}>
+                  <span style={{ fontSize: '1rem', fontWeight: 800, color: '#067254' }}>
                     ₹{createdBooking.finalFee !== undefined ? createdBooking.finalFee : createdBooking.estimatedFee}
                   </span>
                   {createdBooking.promoCode && (
@@ -766,7 +768,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     width: 22,
                     height: 22,
                     borderRadius: '50%',
-                    background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
+                    background: 'linear-gradient(135deg, #08689B 0%, #0369A1 100%)',
                     color: '#FFF',
                     fontSize: '0.72rem',
                     fontWeight: 900,
@@ -775,8 +777,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     boxShadow: '0 2px 6px rgba(2, 132, 199, 0.35)',
                     flexShrink: 0
                   }}>1</span>
-                  <span style={{ whiteSpace: 'nowrap' }}>Select Care / Procedure <span style={{ color: '#E11D48', fontWeight: 900 }}>*</span></span>
-                  <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#E11D48', background: '#FFF1F2', border: '1px solid #FECDD3', padding: '1px 7px', borderRadius: 9999 }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>Select Care / Procedure <span style={{ color: '#BD193B', fontWeight: 900 }}>*</span></span>
+                  <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#BD193B', background: '#FFF1F2', border: '1px solid #FECDD3', padding: '1px 7px', borderRadius: 9999 }}>
                     REQUIRED
                   </span>
                 </label>
@@ -818,8 +820,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   justifyContent: 'space-between',
                   padding: '0.75rem 0.95rem',
                   background: isProcedurePickerOpen ? '#F8FAFC' : '#FFFFFF',
-                  border: isProcedurePickerOpen ? '2px solid #0284C7' : '1.5px solid #0284C7',
-                  borderLeft: '5px solid #0284C7',
+                  border: isProcedurePickerOpen ? '2px solid #08689B' : '1.5px solid #08689B',
+                  borderLeft: '5px solid #08689B',
                   borderRadius: 14,
                   cursor: 'pointer',
                   transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
@@ -834,7 +836,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     width: 42,
                     height: 42,
                     borderRadius: 12,
-                    background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
+                    background: 'linear-gradient(135deg, #08689B 0%, #0369A1 100%)',
                     color: '#FFFFFF',
                     display: 'flex',
                     alignItems: 'center',
@@ -848,8 +850,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <div style={{ fontSize: '0.96rem', fontWeight: 850, color: '#0F172A', overflowWrap: 'anywhere' }}>
                       {currentService.title}
                     </div>
-                    <div style={{ fontSize: '0.74rem', color: '#0284C7', marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: 700 }}>
-                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#0284C7', display: 'inline-block' }}></span>
+                    <div style={{ fontSize: '0.74rem', color: '#08689B', marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: 700 }}>
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#08689B', display: 'inline-block' }}></span>
                       {currentService.id === 'doctor-consult' ? 'Online doctor consultation' : 'Registered nurse home visit'}
                     </div>
                   </div>
@@ -858,7 +860,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
                   <span
                     style={{
-                      background: isProcedurePickerOpen ? '#0F172A' : '#0284C7',
+                      background: isProcedurePickerOpen ? '#0F172A' : '#08689B',
                       color: '#FFFFFF',
                       fontSize: '0.78rem',
                       fontWeight: 800,
@@ -882,7 +884,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <div style={{
                   marginTop: '0.65rem',
                   background: '#FFFFFF',
-                  border: '2px solid #0284C7',
+                  border: '2px solid #08689B',
                   borderRadius: 14,
                   padding: '0.85rem',
                   boxShadow: '0 12px 28px -5px rgba(2, 132, 199, 0.2), 0 4px 12px rgba(225, 29, 72, 0.1)',
@@ -890,7 +892,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 }}>
                   {/* Search query input */}
                   <div style={{ position: 'relative', marginBottom: '0.65rem' }}>
-                    <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#0284C7' }} />
+                    <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#08689B' }} />
                     <input
                       type="text"
                       placeholder="Search procedure name, injection, dressing, catheter..."
@@ -917,7 +919,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           transform: 'translateY(-50%)',
                           background: 'transparent',
                           border: 'none',
-                          color: '#64748B',
+                          color: '#52647A',
                           cursor: 'pointer',
                           padding: 2
                         }}
@@ -951,7 +953,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             justifyContent: 'space-between',
                             padding: '0.65rem 0.85rem',
                             borderRadius: 10,
-                            border: isSelected ? '2px solid #E11D48' : '1px solid #E2E8F0',
+                            border: isSelected ? '2px solid #BD193B' : '1px solid #E2E8F0',
                             background: isSelected ? '#FFF1F2' : '#FFFFFF',
                             cursor: 'pointer',
                             transition: 'all 0.15s ease',
@@ -963,7 +965,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                               width: 20,
                               height: 20,
                               borderRadius: '50%',
-                              border: isSelected ? '6px solid #E11D48' : '2px solid #CBD5E1',
+                              border: isSelected ? '6px solid #BD193B' : '2px solid #CBD5E1',
                               background: '#FFFFFF',
                               flexShrink: 0
                             }} />
@@ -972,7 +974,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                                 {srv.title}
                               </div>
                               {srv.subtitle && (
-                                <div style={{ fontSize: '0.71rem', color: isSelected ? '#BE123C' : '#64748B' }}>
+                                <div style={{ fontSize: '0.71rem', color: isSelected ? '#BE123C' : '#52647A' }}>
                                   {srv.subtitle}
                                 </div>
                               )}
@@ -981,8 +983,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           <span style={{
                             fontSize: '0.86rem',
                             fontWeight: 850,
-                            color: isSelected ? '#FFFFFF' : '#0284C7',
-                            background: isSelected ? '#E11D48' : '#EFF6FF',
+                            color: isSelected ? '#FFFFFF' : '#08689B',
+                            background: isSelected ? '#BD193B' : '#EFF6FF',
                             border: isSelected ? 'none' : '1px solid #BAE6FD',
                             padding: '0.2rem 0.65rem',
                             borderRadius: 9999,
@@ -1007,7 +1009,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         justifyContent: 'space-between',
                         padding: '0.65rem 0.85rem',
                         borderRadius: 10,
-                        border: serviceId === 'other' ? '2px solid #E11D48' : '1.5px dashed #0284C7',
+                        border: serviceId === 'other' ? '2px solid #BD193B' : '1.5px dashed #08689B',
                         background: serviceId === 'other' ? '#FFF1F2' : '#F0F9FF',
                         cursor: 'pointer'
                       }}
@@ -1017,7 +1019,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           width: 20,
                           height: 20,
                           borderRadius: '50%',
-                          border: serviceId === 'other' ? '6px solid #E11D48' : '2px solid #CBD5E1',
+                          border: serviceId === 'other' ? '6px solid #BD193B' : '2px solid #CBD5E1',
                           background: '#FFFFFF',
                           flexShrink: 0
                         }} />
@@ -1025,7 +1027,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           <div style={{ fontSize: '0.86rem', fontWeight: serviceId === 'other' ? 850 : 700, color: serviceId === 'other' ? '#9F1239' : '#0F172A' }}>
                             ✨ Other Nursing Service / Custom Care
                           </div>
-                          <div style={{ fontSize: '0.71rem', color: '#64748B' }}>
+                          <div style={{ fontSize: '0.71rem', color: '#52647A' }}>
                             Enter custom home procedure details or specialized clinical request
                           </div>
                         </div>
@@ -1033,8 +1035,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       <span style={{
                         fontSize: '0.74rem',
                         fontWeight: 750,
-                        color: serviceId === 'other' ? '#FFFFFF' : '#E11D48',
-                        background: serviceId === 'other' ? '#E11D48' : '#FFF1F2',
+                        color: serviceId === 'other' ? '#FFFFFF' : '#BD193B',
+                        background: serviceId === 'other' ? '#BD193B' : '#FFF1F2',
                         border: '1px solid #FECDD3',
                         padding: '0.2rem 0.6rem',
                         borderRadius: 9999
@@ -1049,7 +1051,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       type="button"
                       onClick={() => setIsProcedurePickerOpen(false)}
                       style={{
-                        background: 'linear-gradient(135deg, #E11D48 0%, #0284C7 100%)',
+                        background: 'linear-gradient(135deg, #BD193B 0%, #08689B 100%)',
                         color: '#FFFFFF',
                         border: 'none',
                         borderRadius: 8,
@@ -1099,7 +1101,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             {/* 2. Patient Details Section */}
             <div className="visit-fields" style={{ marginBottom: '1rem' }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--primary-navy-950)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.45rem' }}>
-                <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', background: '#0284C7', color: '#FFF', fontSize: '0.7rem', fontWeight: 800, alignItems: 'center', justifyContent: 'center' }}>2</span>
+                <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', background: '#08689B', color: '#FFF', fontSize: '0.7rem', fontWeight: 800, alignItems: 'center', justifyContent: 'center' }}>2</span>
                 <span>Patient Details & Location</span>
               </label>
 
@@ -1200,7 +1202,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       fontSize: '0.72rem', 
                       fontWeight: 700,
                       gap: '0.3rem', 
-                      color: '#0284C7',
+                      color: '#08689B',
                       border: '1px solid #BAE6FD',
                       background: '#F0F9FF',
                       borderRadius: 9999,
@@ -1224,7 +1226,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
 
                 {locationSuccessMsg && (
-                  <div style={{ fontSize: '0.73rem', color: '#059669', marginBottom: '0.25rem', fontWeight: 600 }}>
+                  <div style={{ fontSize: '0.73rem', color: '#067254', marginBottom: '0.25rem', fontWeight: 600 }}>
                     {locationSuccessMsg}
                   </div>
                 )}
@@ -1253,9 +1255,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexWrap: 'wrap', gap: '0.4rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', background: '#0284C7', color: '#FFF', fontSize: '0.7rem', fontWeight: 800, alignItems: 'center', justifyContent: 'center' }}>3</span>
+                  <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', background: '#08689B', color: '#FFF', fontSize: '0.7rem', fontWeight: 800, alignItems: 'center', justifyContent: 'center' }}>3</span>
                   <label className="form-label" style={{ fontSize: '0.82rem', fontWeight: 800, margin: 0, color: 'var(--primary-navy-950)' }}>
-                    Doctor's Prescription {currentService.prescriptionRequired !== false && serviceId !== 'doctor-consult' && serviceId !== 'vitals-monitoring' ? <span style={{ color: '#E11D48' }}>* (Mandatory)</span> : <span style={{ color: '#059669', fontWeight: 600 }}>(Optional)</span>}
+                    Doctor's Prescription {currentService.prescriptionRequired !== false && serviceId !== 'doctor-consult' && serviceId !== 'vitals-monitoring' ? <span style={{ color: '#BD193B' }}>* (Mandatory)</span> : <span style={{ color: '#067254', fontWeight: 600 }}>(Optional)</span>}
                   </label>
                 </div>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', background: '#F0FDF4', border: '1px solid #BBF7D0', padding: '2px 8px', borderRadius: 9999, fontSize: '0.7rem', color: '#166534', fontWeight: 700 }}>
@@ -1265,7 +1267,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </div>
 
               {currentService.prescriptionRequired !== false && serviceId !== 'doctor-consult' && serviceId !== 'vitals-monitoring' && (
-                <p style={{ fontSize: '0.73rem', color: '#64748B', margin: '0 0 0.6rem 0', lineHeight: 1.4 }}>
+                <p style={{ fontSize: '0.73rem', color: '#52647A', margin: '0 0 0.6rem 0', lineHeight: 1.4 }}>
                   As per clinical protocols, our registered visiting nurse requires a valid doctor's prescription before performing this procedure.
                 </p>
               )}
@@ -1286,13 +1288,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       }
                     }}
                   >
-                    <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '0.5rem', boxShadow: '0 4px 12px rgba(2, 132, 199, 0.15)' }}>
+                    <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#EFF6FF', color: '#08689B', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '0.5rem', boxShadow: '0 4px 12px rgba(2, 132, 199, 0.15)' }}>
                       <UploadCloud size={22} />
                     </div>
                     <span style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--primary-navy-950)' }}>
                       Click to Browse or Drag & Drop Prescription
                     </span>
-                    <span style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '0.25rem', lineHeight: 1.4 }}>
+                    <span style={{ fontSize: '0.74rem', color: '#52647A', marginTop: '0.25rem', lineHeight: 1.4 }}>
                       Supports PDF, JPG, PNG, WEBP (Max 15 MB) • Secure Document Storage
                     </span>
                     <input 
@@ -1328,7 +1330,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <Stethoscope size={16} style={{ color: '#D97706', flexShrink: 0 }} />
+                        <Stethoscope size={16} style={{ color: '#965008', flexShrink: 0 }} />
                         <div>
                           <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#92400E' }}>
                             Don't have a doctor's prescription?
@@ -1345,7 +1347,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           onNeedDoctorConsult();
                         }}
                         style={{
-                          background: '#D97706',
+                          background: '#965008',
                           color: '#FFFFFF',
                           border: 'none',
                           padding: '0.3rem 0.7rem',
@@ -1355,7 +1357,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           cursor: 'pointer'
                         }}
                       >
-                        + Book Doctor Consult (₹299)
+                        + Book Doctor Consult{consultationFee ? ` (₹${consultationFee})` : ''}
                       </button>
                     </div>
                   )}
@@ -1390,7 +1392,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.15rem' }}>
                           {prescriptionFile && (
-                            <span style={{ fontSize: '0.7rem', color: '#64748B' }}>
+                            <span style={{ fontSize: '0.7rem', color: '#52647A' }}>
                               {(prescriptionFile.size / 1024).toFixed(0)} KB
                             </span>
                           )}
@@ -1440,10 +1442,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             <div className="visit-fields" style={{ marginBottom: '1.15rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
                 <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--primary-navy-950)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', background: '#0284C7', color: '#FFF', fontSize: '0.7rem', fontWeight: 800, alignItems: 'center', justifyContent: 'center' }}>4</span>
+                  <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', background: '#08689B', color: '#FFF', fontSize: '0.7rem', fontWeight: 800, alignItems: 'center', justifyContent: 'center' }}>4</span>
                   <span>Visit Timing & Slot *</span>
                 </label>
-                <span style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 600 }}>Instant or Scheduled</span>
+                <span style={{ fontSize: '0.72rem', color: '#52647A', fontWeight: 600 }}>Instant or Scheduled</span>
               </div>
 
               {/* Instant vs Schedule Toggle Buttons */}
@@ -1460,7 +1462,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     borderRadius: 10,
                     fontSize: '0.82rem',
                     fontWeight: 800,
-                    border: bookingType === 'Instant' ? '2px solid #D97706' : '1px solid #CBD5E1',
+                    border: bookingType === 'Instant' ? '2px solid #965008' : '1px solid #CBD5E1',
                     background: bookingType === 'Instant' ? '#FEF3C7' : '#FFFFFF',
                     color: bookingType === 'Instant' ? '#92400E' : '#475569',
                     cursor: 'pointer',
@@ -1491,7 +1493,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     borderRadius: 10,
                     fontSize: '0.82rem',
                     fontWeight: 800,
-                    border: bookingType === 'Scheduled' ? '2px solid #0284C7' : '1px solid #CBD5E1',
+                    border: bookingType === 'Scheduled' ? '2px solid #08689B' : '1px solid #CBD5E1',
                     background: bookingType === 'Scheduled' ? '#EFF6FF' : '#FFFFFF',
                     color: bookingType === 'Scheduled' ? '#0369A1' : '#475569',
                     cursor: 'pointer',
@@ -1505,7 +1507,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
                     📅 Schedule Slot
                   </span>
-                  <span style={{ fontSize: '0.68rem', fontWeight: 500, color: '#0284C7' }}>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 500, color: '#08689B' }}>
                     Choose date & 2-hr slot
                   </span>
                 </button>
@@ -1519,14 +1521,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
               {bookingType === 'Instant' ? (
                 <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 10, padding: '0.65rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <Clock size={16} style={{ color: '#D97706', flexShrink: 0 }} />
+                  <Clock size={16} style={{ color: '#965008', flexShrink: 0 }} />
                   <div style={{ fontSize: '0.76rem', color: '#92400E' }}>
                     <strong>Instant Nurse Request:</strong> We will dispatch the closest available certified nurse to your address immediately.
                   </div>
                 </div>
               ) : bookingType === 'Scheduled' ? (
                 <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: '0.75rem 0.85rem' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '0.6rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: '0.6rem', marginBottom: '0.6rem' }}>
                     <div>
                       <label style={{ fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '0.2rem', display: 'block' }}>
                         Preferred Date *
@@ -1539,7 +1541,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         className="form-control"
                         style={{ fontSize: '0.82rem', padding: '0.45rem 0.65rem', borderRadius: 8 }}
                       />
-                      <div style={{ fontSize: '0.72rem', color: '#0284C7', fontWeight: 700, marginTop: '0.25rem' }}>
+                      <div style={{ fontSize: '0.72rem', color: '#08689B', fontWeight: 700, marginTop: '0.25rem' }}>
                         📅 Date: {formatDateDDMMYY(selectedScheduledDate)}
                       </div>
                     </div>
@@ -1561,12 +1563,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       </select>
                     </div>
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#0284C7', fontWeight: 600 }}>
+                  <div style={{ fontSize: '0.72rem', color: '#08689B', fontWeight: 600 }}>
                     ✓ Nurse will arrive during your selected 2-hour window ({selectedSlot})
                   </div>
                 </div>
               ) : (
-                <div style={{ background: '#F8FAFC', border: '1px dashed #CBD5E1', borderRadius: 10, padding: '0.65rem 0.85rem', color: '#64748B', fontSize: '0.76rem' }}>
+                <div style={{ background: '#F8FAFC', border: '1px dashed #CBD5E1', borderRadius: 10, padding: '0.65rem 0.85rem', color: '#52647A', fontSize: '0.76rem' }}>
                   Select a visit timing option to continue.
                 </div>
               )}
@@ -1620,12 +1622,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <CheckCircle2 size={15} style={{ color: '#059669', flexShrink: 0 }} />
+                    <CheckCircle2 size={15} style={{ color: '#067254', flexShrink: 0 }} />
                     <span style={{ color: '#065F46', fontWeight: 600 }}>
                       <strong>{appliedPromo.code}</strong> applied ({appliedPromo.description})
                     </span>
                   </div>
-                  <span style={{ fontWeight: 800, color: '#059669', fontSize: '0.85rem' }}>
+                  <span style={{ fontWeight: 800, color: '#067254', fontSize: '0.85rem' }}>
                     -₹{appliedPromo.discountRupees}
                   </span>
                 </div>
@@ -1634,6 +1636,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <div style={{ display: 'flex', gap: '0.45rem', marginBottom: '0.45rem' }}>
                     <input
                       type="text"
+                      aria-label="Promo code"
                       value={promoInput}
                       onChange={(e) => {
                         setPromoInput(e.target.value.toUpperCase());
@@ -1699,11 +1702,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                               <div>
                                 <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                                   <span>{cpn.code}</span>
-                                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#059669', background: '#ECFDF5', padding: '1px 6px', borderRadius: 4 }}>
+                                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#067254', background: '#ECFDF5', padding: '1px 6px', borderRadius: 4 }}>
                                     {cpn.discountType === 'percent' ? `${cpn.discountValue}% OFF` : `₹${cpn.discountValue} OFF`}
                                   </span>
                                 </div>
-                                <div style={{ fontSize: '0.7rem', color: '#64748B' }}>{cpn.description.replace('[SHOW_IN_MODAL]', '').trim()}</div>
+                                <div style={{ fontSize: '0.7rem', color: '#52647A' }}>{cpn.description.replace('[SHOW_IN_MODAL]', '').trim()}</div>
                               </div>
                               <button
                                 type="button"
@@ -1752,8 +1755,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </button>
 
             {/* Minimalist Micro Reassurance */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', marginTop: '0.65rem', fontSize: '0.74rem', color: 'var(--neutral-500)' }}>
-              <ShieldCheck size={14} style={{ color: '#059669' }} />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', marginTop: '0.65rem', fontSize: '0.74rem', color: '#52647A' }}>
+              <ShieldCheck size={14} style={{ color: '#067254' }} />
               <span>Zero advance deposit • {(serviceId as string) === 'other' ? 'Verified clinical care' : (baseFee === 0 ? 'Verified clinical care' : 'Pay after visit completed')} • Sterile sealed consumables</span>
             </div>
           </form>

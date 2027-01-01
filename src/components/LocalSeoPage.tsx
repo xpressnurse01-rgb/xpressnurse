@@ -30,6 +30,7 @@ import {
 
 interface LocalSeoPageProps {
   page: HyderabadSeoPage;
+  consultationFee?: number;
   onNavigate: (path: string) => void;
   onOpenBookingForService: (serviceId: string, areaHint?: string) => void;
 }
@@ -62,6 +63,7 @@ function getServiceImage(service: string, serviceId: string): string {
 
 export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
   page,
+  consultationFee,
   onNavigate,
   onOpenBookingForService
 }) => {
@@ -350,12 +352,12 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
     <div className="local-seo-page-root">
       {/* 1. Breadcrumb Navigation */}
       <div className="container" style={{ paddingTop: '1.25rem', paddingBottom: '0.5rem' }}>
-        <nav aria-label="Breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', color: '#64748B', flexWrap: 'wrap' }}>
-          <a href="/" onClick={(e) => { e.preventDefault(); onNavigate('/'); }} style={{ color: '#0284C7', textDecoration: 'none', fontWeight: 600 }}>Home</a>
+        <nav aria-label="Breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', color: '#52647A', flexWrap: 'wrap' }}>
+          <a href="/" onClick={(e) => { e.preventDefault(); onNavigate('/'); }} style={{ color: '#08689B', textDecoration: 'none', fontWeight: 600 }}>Home</a>
           <ChevronRight size={13} style={{ color: '#94A3B8' }} />
-          <span style={{ color: '#64748B' }}>Hyderabad</span>
+          <span style={{ color: '#52647A' }}>Hyderabad</span>
           <ChevronRight size={13} style={{ color: '#94A3B8' }} />
-          <span style={{ color: '#64748B' }}>{page.area}</span>
+          <span style={{ color: '#52647A' }}>{page.area}</span>
           <ChevronRight size={13} style={{ color: '#94A3B8' }} />
           <span style={{ color: '#0F172A', fontWeight: 700 }}>{page.service}</span>
         </nav>
@@ -370,7 +372,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
         <div className="container">
           <div className="local-seo-hero-grid" style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
             gap: '2.5rem',
             alignItems: 'center'
           }}>
@@ -389,7 +391,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                 marginBottom: '1rem',
                 border: '1px solid #BAE6FD'
               }}>
-                <MapPin size={14} style={{ color: '#0284C7' }} />
+                <MapPin size={14} style={{ color: '#08689B' }} />
                 <span>Doorstep Nursing in {page.area}, Hyderabad ({page.zone})</span>
               </div>
 
@@ -424,9 +426,9 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                 borderRadius: 12,
                 marginBottom: '1.75rem'
               }}>
-                <span style={{ fontSize: '0.82rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase' }}>Doorstep Visit Fee:</span>
-                <span style={{ fontSize: '1.45rem', fontWeight: 850, color: '#0284C7' }}>₹{page.indicativePrice}</span>
-                <span style={{ fontSize: '0.8rem', color: '#059669', fontWeight: 700 }}>• Zero Hidden Surcharges</span>
+                <span style={{ fontSize: '0.82rem', color: '#52647A', fontWeight: 700, textTransform: 'uppercase' }}>Doorstep Visit Fee:</span>
+                <span style={{ fontSize: '1.45rem', fontWeight: 850, color: '#08689B' }}>₹{page.indicativePrice}</span>
+                <span style={{ fontSize: '0.8rem', color: '#067254', fontWeight: 700 }}>• Zero Hidden Surcharges</span>
               </div>
 
               {/* Direct CTAs */}
@@ -464,13 +466,13 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                     gap: '0.5rem',
                     background: '#F0F9FF',
                     border: '1.5px solid #BAE6FD',
-                    color: '#0284C7',
+                    color: '#08689B',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease',
                     boxShadow: '0 4px 14px rgba(2, 132, 199, 0.12)'
                   }}
                 >
-                  <Sparkles size={16} style={{ color: '#0284C7' }} />
+                  <Sparkles size={16} style={{ color: '#08689B' }} />
                   <span>Book Other Services</span>
                 </button>
 
@@ -528,11 +530,11 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                 color: '#475569'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <ShieldCheck size={16} style={{ color: '#059669' }} />
+                  <ShieldCheck size={16} style={{ color: '#067254' }} />
                   <span>Verified B.Sc / GNM Nurses</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <CheckCircle size={16} style={{ color: '#0284C7' }} />
+                  <CheckCircle size={16} style={{ color: '#08689B' }} />
                   <span>100% Sterile Consumables</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
@@ -634,7 +636,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
               <div style={{
                 position: 'absolute',
                 top: -12,
-                right: -10,
+                right: 0,
                 background: '#FFFFFF',
                 borderRadius: 14,
                 padding: '0.65rem 1rem',
@@ -650,7 +652,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                 </div>
                 <div>
                   <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F172A' }}>Registered Nurse (RN)</div>
-                  <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 700 }}>Council Verified Staff</div>
+                  <div style={{ fontSize: '0.72rem', color: '#067254', fontWeight: 700 }}>Council Verified Staff</div>
                 </div>
               </div>
 
@@ -658,7 +660,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
               <div style={{
                 position: 'absolute',
                 bottom: -14,
-                left: -10,
+                left: 0,
                 background: '#FFFFFF',
                 borderRadius: 14,
                 padding: '0.6rem 0.9rem',
@@ -669,12 +671,12 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                 border: '1px solid #E2E8F0',
                 zIndex: 8
               }}>
-                <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0284C7' }}>
+                <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#08689B' }}>
                   <Activity size={16} />
                 </div>
                 <div>
                   <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F172A' }}>Vitals Checked</div>
-                  <div style={{ fontSize: '0.72rem', color: '#64748B' }}>BP, Pulse, SpO2 & Temp</div>
+                  <div style={{ fontSize: '0.72rem', color: '#52647A' }}>BP, Pulse, SpO2 & Temp</div>
                 </div>
               </div>
             </div>
@@ -690,7 +692,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
             <h2 style={{ fontSize: '1.85rem', fontWeight: 850, color: 'var(--primary-navy-950)', margin: '0 0 0.5rem' }}>
               How Doorstep Nursing Works in {page.area}
             </h2>
-            <p style={{ color: '#64748B', fontSize: '0.95rem', margin: 0 }}>
+            <p style={{ color: '#52647A', fontSize: '0.95rem', margin: 0 }}>
               Convenient, safe clinical home care without the hassle of hospital waiting rooms.
             </p>
           </div>
@@ -711,7 +713,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                 width: 44,
                 height: 44,
                 borderRadius: 12,
-                background: '#0284C7',
+                background: '#08689B',
                 color: '#FFFFFF',
                 display: 'flex',
                 alignItems: 'center',
@@ -726,7 +728,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
               <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0F172A', marginBottom: '0.5rem' }}>
                 Book in 60 Seconds
               </h3>
-              <p style={{ fontSize: '0.88rem', color: '#64748B', lineHeight: 1.6, margin: 0 }}>
+              <p style={{ fontSize: '0.88rem', color: '#52647A', lineHeight: 1.6, margin: 0 }}>
                 Select {page.service}, enter your patient address in {page.area}, and choose your preferred time slot online or over WhatsApp.
               </p>
             </div>
@@ -742,7 +744,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                 width: 44,
                 height: 44,
                 borderRadius: 12,
-                background: '#0284C7',
+                background: '#08689B',
                 color: '#FFFFFF',
                 display: 'flex',
                 alignItems: 'center',
@@ -757,7 +759,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
               <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0F172A', marginBottom: '0.5rem' }}>
                 Nurse Dispatched
               </h3>
-              <p style={{ fontSize: '0.88rem', color: '#64748B', lineHeight: 1.6, margin: 0 }}>
+              <p style={{ fontSize: '0.88rem', color: '#52647A', lineHeight: 1.6, margin: 0 }}>
                 A council-certified Registered Nurse arrives at your home equipped with sterile sealed disposables and a clinical vitals kit.
               </p>
             </div>
@@ -773,7 +775,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                 width: 44,
                 height: 44,
                 borderRadius: 12,
-                background: '#0284C7',
+                background: '#08689B',
                 color: '#FFFFFF',
                 display: 'flex',
                 alignItems: 'center',
@@ -788,7 +790,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
               <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0F172A', marginBottom: '0.5rem' }}>
                 Safe Clinical Care
               </h3>
-              <p style={{ fontSize: '0.88rem', color: '#64748B', lineHeight: 1.6, margin: 0 }}>
+              <p style={{ fontSize: '0.88rem', color: '#52647A', lineHeight: 1.6, margin: 0 }}>
                 The nurse administers {page.service} following strict hospital protocols, logs session vitals, and issues a digital invoice.
               </p>
             </div>
@@ -817,7 +819,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                   </div>
                   <div>
                     <strong style={{ fontSize: '0.92rem', color: '#0F172A' }}>Baseline Vitals Recorded Every Visit</strong>
-                    <div style={{ fontSize: '0.84rem', color: '#64748B' }}>Every procedure begins with checking blood pressure, pulse rate, oxygen saturation (SpO2), and temperature.</div>
+                    <div style={{ fontSize: '0.84rem', color: '#52647A' }}>Every procedure begins with checking blood pressure, pulse rate, oxygen saturation (SpO2), and temperature.</div>
                   </div>
                 </div>
 
@@ -827,7 +829,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                   </div>
                   <div>
                     <strong style={{ fontSize: '0.92rem', color: '#0F172A' }}>Single-Use Sealed Medical Kits</strong>
-                    <div style={{ fontSize: '0.84rem', color: '#64748B' }}>Strict aseptic protocol using hospital-grade single-use needles, catheters, IV cannulas, and sterile dressings.</div>
+                    <div style={{ fontSize: '0.84rem', color: '#52647A' }}>Strict aseptic protocol using hospital-grade single-use needles, catheters, IV cannulas, and sterile dressings.</div>
                   </div>
                 </div>
 
@@ -837,7 +839,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                   </div>
                   <div>
                     <strong style={{ fontSize: '0.92rem', color: '#0F172A' }}>Doctor Collaboration On-Demand</strong>
-                    <div style={{ fontSize: '0.84rem', color: '#64748B' }}>Instant tele-doctor clearance available if an updated dose or prescription renewal is needed.</div>
+                    <div style={{ fontSize: '0.84rem', color: '#52647A' }}>Instant tele-doctor clearance available if an updated dose or prescription renewal is needed.</div>
                   </div>
                 </div>
               </div>
@@ -917,7 +919,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                 Online Tele-Doctor Consult
               </div>
               <div style={{ fontSize: '2rem', fontWeight: 850, color: '#FFFFFF', margin: '0.25rem 0' }}>
-                ₹299
+                {consultationFee ? `₹${consultationFee}` : 'Online consultation'}
               </div>
               <div style={{ fontSize: '0.78rem', color: '#38BDF8', marginBottom: '1rem' }}>
                 Instant Video / Audio Clinical Review
@@ -949,7 +951,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
             <h2 style={{ fontSize: '1.85rem', fontWeight: 850, color: 'var(--primary-navy-950)', margin: '0 0 0.5rem' }}>
               Frequently Asked Questions About {page.service} in {page.area}
             </h2>
-            <p style={{ color: '#64748B', fontSize: '0.94rem', margin: 0 }}>
+            <p style={{ color: '#52647A', fontSize: '0.94rem', margin: 0 }}>
               Helpful information on doorstep nursing visits in your neighborhood.
             </p>
           </div>
@@ -988,13 +990,13 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                     }}
                   >
                     <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <HelpCircle size={18} style={{ color: '#0284C7', flexShrink: 0 }} />
+                      <HelpCircle size={18} style={{ color: '#08689B', flexShrink: 0 }} />
                       <span>{faq.q}</span>
                     </span>
                     <ChevronDown 
                       size={18} 
                       style={{ 
-                        color: '#64748B', 
+                        color: '#52647A',
                         transform: isOpen ? 'rotate(180deg)' : 'none',
                         transition: 'transform 0.2s ease',
                         flexShrink: 0
@@ -1052,11 +1054,11 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                       fontSize: '0.88rem',
                       transition: 'all 0.2s ease'
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0284C7')}
+                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#08689B')}
                     onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E2E8F0')}
                   >
                     <span>{rel.service} in {rel.area}</span>
-                    <ArrowRight size={14} style={{ color: '#0284C7' }} />
+                    <ArrowRight size={14} style={{ color: '#08689B' }} />
                   </a>
                 ))}
               </div>
@@ -1067,7 +1069,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                   style={{
                     width: '100%',
                     padding: '0.8rem 1.25rem',
-                    background: '#0284C7',
+                    background: '#08689B',
                     color: '#FFFFFF',
                     border: 'none',
                     borderRadius: 10,
@@ -1091,7 +1093,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
             {/* Same Service in Nearby Localities */}
             <div>
               <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0F172A', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                <MapPin size={18} style={{ color: '#0284C7' }} />
+                <MapPin size={18} style={{ color: '#08689B' }} />
                 <span>{page.service} in Nearby Areas</span>
               </h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
@@ -1117,11 +1119,11 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                       fontSize: '0.88rem',
                       transition: 'all 0.2s ease'
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0284C7')}
+                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#08689B')}
                     onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E2E8F0')}
                   >
                     <span>{near.service} in {near.area}</span>
-                    <ArrowRight size={14} style={{ color: '#0284C7' }} />
+                    <ArrowRight size={14} style={{ color: '#08689B' }} />
                   </a>
                 ))}
               </div>
@@ -1146,7 +1148,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
                     }}
                     style={{
                       padding: '0.3rem 0.65rem',
-                      background: area === page.area ? '#0284C7' : '#F1F5F9',
+                      background: area === page.area ? '#08689B' : '#F1F5F9',
                       color: area === page.area ? '#FFFFFF' : '#475569',
                       borderRadius: 9999,
                       fontSize: '0.78rem',
@@ -1208,7 +1210,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
           onClick={() => onOpenBookingForService(page.serviceId, page.area)}
           style={{
             flex: 2,
-            background: '#0284C7',
+            background: '#08689B',
             color: '#FFFFFF',
             border: 'none',
             padding: '0.65rem 0.75rem',
@@ -1227,7 +1229,7 @@ export const LocalSeoPage: React.FC<LocalSeoPageProps> = ({
           style={{
             flex: 1.2,
             background: '#F0F9FF',
-            color: '#0284C7',
+            color: '#08689B',
             border: '1px solid #BAE6FD',
             padding: '0.65rem 0.5rem',
             borderRadius: 8,

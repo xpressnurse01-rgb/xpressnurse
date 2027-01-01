@@ -4,7 +4,9 @@ import {
   ShieldCheck, 
   Users, 
   Stethoscope, 
-  PhoneCall, 
+  ClipboardCheck,
+  PackageCheck,
+  CalendarDays,
   MessageCircle, 
   CheckCircle2, 
   ArrowRight,
@@ -138,51 +140,43 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onOpenBooking }) => 
               </div>
             </div>
 
-            <div className="about-standards-card reveal-on-scroll reveal-delay-2">
-              <div className="trust-card-header">
-                <div className="standards-icon-box">
-                  <ShieldCheck size={22} />
-                </div>
+            <section className="clinical-panel" aria-labelledby="clinical-title">
+              <div className="clinical-heading">
+                <ShieldCheck size={42} aria-hidden="true" />
                 <div>
-                  <h4 className="trust-card-title">Clinical Standards &amp; Safety</h4>
-                  <div className="trust-card-sub">Hospital Asepsis at Home</div>
+                  <h3 id="clinical-title">Clinical Standards &amp; Safety</h3>
+                  <p>Hospital Asepsis at Home</p>
                 </div>
               </div>
-
-              <div className="trust-pillars-stack">
-                <div className="trust-pillar-point">
-                  <div className="point-bullet" />
+              <ul>
+                <li>
+                  <ClipboardCheck aria-hidden="true" />
                   <div>
-                    <strong>Mandatory Prescription Policy:</strong> All invasive procedures (IV, Catheter, Ryles Tube, Sutures) strictly require a valid medical prescription for patient safety.
+                    <strong>Prescription checks</strong>
+                    <p>We check for a valid prescription before IV infusions, catheterization, Ryles tube procedures and suture removal.</p>
                   </div>
-                </div>
-
-                <div className="trust-pillar-point">
-                  <div className="point-bullet" />
+                </li>
+                <li>
+                  <PackageCheck aria-hidden="true" />
                   <div>
-                    <strong>100% Sterile Consumables:</strong> Every syringe, cannula, dressing kit, and catheter is hospital-sealed and opened only in the patient's presence.
+                    <strong>Sealed, sterile supplies</strong>
+                    <p>Your nurse opens syringes, cannulas, dressing kits and catheters in front of you.</p>
                   </div>
-                </div>
-
-                <div className="trust-pillar-point">
-                  <div className="point-bullet" />
+                </li>
+                <li>
+                  <CalendarDays aria-hidden="true" />
                   <div>
-                    <strong>Available Every Day:</strong> Dedicated home healthcare support 7 days a week across Gachibowli, LB Nagar, Madhapur, Banjara Hills, and all Hyderabad zones.
+                    <strong>Available seven days a week</strong>
+                    <p>Home visits are available every day across Hyderabad.</p>
                   </div>
-                </div>
-              </div>
-
-              {/* Direct Reach Bar */}
-              <div className="about-direct-reach">
-                <div className="reach-icon">
-                  <PhoneCall size={18} />
-                </div>
-                <div className="reach-meta">
-                  <div className="reach-label">Direct Clinical Help Desk</div>
-                  <a href="https://wa.me/917569657371" target="_blank" rel="noreferrer" className="reach-number">+91 75696 57371</a>
-                </div>
-              </div>
-            </div>
+                </li>
+              </ul>
+              <a href="https://wa.me/917569657371" target="_blank" rel="noreferrer">
+                <MessageCircle aria-hidden="true" />
+                <span>Clinical help desk on WhatsApp<strong>+91 75696 57371</strong></span>
+                <ArrowRight size={18} aria-hidden="true" />
+              </a>
+            </section>
           </div>
         </div>
       </div>

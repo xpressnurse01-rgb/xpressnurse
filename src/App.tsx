@@ -3025,6 +3025,7 @@ export const App: React.FC = () => {
   };
 
   const currentSeoPage = findSeoPageBySlug(currentPath);
+  const consultation = currentSeoPage ? services.find(service => service.id === 'doctor-consult') : undefined;
 
   const isKnownRoute =
     currentPath === '/' ||
@@ -3219,6 +3220,7 @@ export const App: React.FC = () => {
           {currentSeoPage && (
             <LocalSeoPage
               page={currentSeoPage}
+              consultationFee={consultation?.priceNumber ?? consultation?.singleVisitPrice}
               onNavigate={navigate}
               onOpenBookingForService={(serviceId) => {
                 setPreSelectedServiceId(serviceId);

@@ -1243,7 +1243,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             'Technician'
                           ])}
                           style={{
-                            background: '#0284C7',
+                            background: '#08689B',
                             color: '#FFF',
                             border: 'none',
                             borderRadius: 6,
@@ -1438,7 +1438,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       <label htmlFor="cert-upload" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
                         {regCertificate ? (
                           <>
-                            <FileText size={24} style={{ color: '#0284C7' }} />
+                            <FileText size={24} style={{ color: '#08689B' }} />
                             <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--primary-navy-900)' }}>{regCertificate.name}</span>
                           </>
                         ) : (
@@ -1482,7 +1482,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       setSuccessMsg(''); 
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }} 
-                    style={{ background: 'none', border: 'none', color: '#0284C7', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                    style={{ background: 'none', border: 'none', color: '#08689B', fontWeight: 700, cursor: 'pointer', padding: 0 }}
                   >
                     {role === 'nurse' ? 'Register as Nurse' : 'Register (Others / Doctor)'}
                   </button>
@@ -1498,7 +1498,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       setSuccessMsg(''); 
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }} 
-                    style={{ background: 'none', border: 'none', color: '#0284C7', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                    style={{ background: 'none', border: 'none', color: '#08689B', fontWeight: 700, cursor: 'pointer', padding: 0 }}
                   >
                     {role === 'nurse' ? 'Sign In' : 'Sign In to Others Panel'}
                   </button>

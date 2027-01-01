@@ -43,7 +43,7 @@ export const Footer: React.FC<FooterProps> = ({
             textAlign: 'center'
           }}
         >
-          <div style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#E63946', fontWeight: 700, marginBottom: '0.35rem' }}>
+          <div style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#FF9AAE', fontWeight: 700, marginBottom: '0.35rem' }}>
             Our standards
           </div>
           <h3 style={{ fontSize: '1.45rem', color: '#FFFFFF', fontWeight: 700, margin: '0 0 0.5rem 0' }}>

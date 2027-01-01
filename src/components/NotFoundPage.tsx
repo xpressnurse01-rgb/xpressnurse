@@ -90,21 +90,21 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
             <a
               href="/"
               onClick={(e) => { e.preventDefault(); onNavigate('/'); }}
-              style={{ color: 'var(--clinical-blue-600)', fontWeight: 500 }}
+              style={{ color: '#08689B', fontWeight: 500 }}
             >
               • Home Nursing Procedures
             </a>
             <a
               href="/doctor"
               onClick={(e) => { e.preventDefault(); onNavigate('/doctor'); }}
-              style={{ color: 'var(--clinical-blue-600)', fontWeight: 500 }}
+              style={{ color: '#08689B', fontWeight: 500 }}
             >
               • Doctor Consultation Panel
             </a>
             <a
               href="/nurse"
               onClick={(e) => { e.preventDefault(); onNavigate('/nurse'); }}
-              style={{ color: 'var(--clinical-blue-600)', fontWeight: 500 }}
+              style={{ color: '#08689B', fontWeight: 500 }}
             >
               • Nurse Staff Portal
             </a>
